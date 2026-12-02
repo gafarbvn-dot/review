@@ -1,0 +1,84 @@
+// Role-aware navigation. Hiding a link is a convenience only — the API enforces access.
+
+export type ModuleKey =
+  | "command-centre"
+  | "crm"
+  | "sales"
+  | "products"
+  | "inventory"
+  | "manufacturing"
+  | "logistics"
+  | "finance"
+  | "agronomy"
+  | "reports"
+  | "admin";
+
+export type NavItem = {
+  key: ModuleKey;
+  label: string;
+  href: string;
+  permission: string;
+  /** Build phase in which the module becomes usable (docs/spec-review.md / build prompt section 13). */
+  phase: number;
+  built: boolean;
+  children?: { label: string; href: string; permission: string }[];
+};
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  { key: "command-centre", label: "Command Centre", href: "/m/command-centre", permission: "command_centre.view", phase: 7, built: false },
+  {
+    key: "crm",
+    label: "CRM & Customers",
+    href: "/crm/leads",
+    permission: "crm.view",
+    phase: 2,
+    built: true,
+    children: [
+      { label: "Leads", href: "/crm/leads", permission: "crm.leads.read" },
+      { label: "Follow-ups", href: "/crm/follow-ups", permission: "crm.leads.read" },
+      { label: "Customers", href: "/crm/customers", permission: "crm.organisations.read" },
+    ],
+  },
+  { key: "sales", label: "Sales & Orders", href: "/m/sales", permission: "sales.view", phase: 3, built: false },
+  { key: "products", label: "Products & Pricing", href: "/m/products", permission: "products.view", phase: 3, built: false },
+  { key: "inventory", label: "Inventory", href: "/m/inventory", permission: "inventory.view", phase: 4, built: false },
+  { key: "manufacturing", label: "Manufacturing", href: "/m/manufacturing", permission: "manufacturing.view", phase: 6, built: false },
+  { key: "logistics", label: "Dispatch & Logistics", href: "/m/logistics", permission: "logistics.view", phase: 4, built: false },
+  { key: "finance", label: "Finance & Tally", href: "/m/finance", permission: "finance.view", phase: 5, built: false },
+  { key: "agronomy", label: "Agronomy Support", href: "/m/agronomy", permission: "agronomy.view", phase: 6, built: false },
+  { key: "reports", label: "Reports", href: "/m/reports", permission: "reports.view", phase: 7, built: false },
+  {
+    key: "admin",
+    label: "Administration",
+    href: "/admin/employees",
+    permission: "admin.view",
+    phase: 1,
+    built: true,
+    children: [
+      { label: "Employees & roles", href: "/admin/employees", permission: "admin.employees.read" },
+      { label: "Audit log", href: "/admin/audit", permission: "audit.read" },
+    ],
+  },
+];
+
+export function visibleNav(permissions: Iterable<string>): NavItem[] {
+  const granted = new Set(permissions);
+  return NAV_ITEMS.filter((item) => granted.has(item.permission)).map((item) => ({
+    ...item,
+    children: item.children?.filter((child) => granted.has(child.permission)),
+  }));
+}
+
+export function findModule(key: string): NavItem | undefined {
+  return NAV_ITEMS.find((item) => item.key === key);
+}
+
+export const PHASE_NAMES: Record<number, string> = {
+  1: "Platform foundation",
+  2: "CRM vertical slice",
+  3: "Products and sales",
+  4: "Inventory and logistics",
+  5: "TallyPrime integration",
+  6: "Manufacturing and agronomy",
+  7: "Command centre and extensions",
+};

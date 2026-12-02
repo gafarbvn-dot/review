@@ -1,0 +1,68 @@
+# Role and permission matrix (DRAFT)
+
+**Status: draft for GBO to confirm before pilot.** The role list is the build prompt's "suggested roles, to be confirmed by GBO" (section 7). The grants below are my proposal, seeded by migration `0003_reference_roles_permissions.py`; the CRM rows (phase 2) come from `0004_crm_slice.py`. The table is generated from those two files, so they match.
+
+Phase 1 added module-level `*.view` permissions plus administration and audit permissions. Phase 2 added record-level CRM permissions. Later phases add their own (create quotation, approve price, post dispatch, and so on), each with its own row here.
+
+Scopes: every grant is held at a scope: `company` (everything), `territory` (that territory and its children), `facility`, or `assigned_records` (only leads and accounts the person owns). Out-of-scope records answer 404, so their existence is not revealed. Module code decides which records a territory- or facility-scoped grant reaches. Administration and audit permissions only count when granted company-wide.
+
+MFA: sign-ins for `super_admin` and `finance` must carry an MFA `amr` claim (`GBO_MFA_REQUIRED_ROLES`).
+
+## Roles
+
+| Code | Name | Purpose |
+|---|---|---|
+| `super_admin` | Super Admin | System configuration and user/role administration |
+| `executive` | Executive | Cross-functional dashboards and approved business records |
+| `sales_manager` | Sales Manager | Sales team, customer accounts, pricing approvals |
+| `sales_executive` | Sales Executive | Assigned leads, customers, quotations and orders |
+| `dispatch_logistics` | Dispatch / Logistics | Dispatches, shipments, tracking, POD, claims |
+| `warehouse_operator` | Warehouse Operator | Stock, batches, reservations, movements |
+| `production_manager` | Production Manager | Production plans, BOMs, output batches, QC |
+| `finance` | Finance | Tally sync, receivables snapshots, reconciliation |
+| `agronomist` | Agronomist | Farmer cases, farms and recommendations |
+| `technical_reviewer` | Technical Reviewer | Review and approve technical recommendations |
+| `export_manager` | Export Manager | Export customers, orders and shipments |
+| `auditor` | Auditor | Read-only audit and permitted business records |
+
+## Grants
+
+Rows are permissions, columns are roles. ✓ = granted.
+
+| Permission | `super_admin` | `executive` | `sales_manager` | `sales_executive` | `dispatch_logistics` | `warehouse_operator` | `production_manager` | `finance` | `agronomist` | `technical_reviewer` | `export_manager` | `auditor` |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `command_centre.view` — Open the Command Centre module | ✓ | ✓ | ✓ |  |  |  |  | ✓ |  |  |  | ✓ |
+| `crm.view` — Open the CRM & Customers module | ✓ | ✓ | ✓ | ✓ |  |  |  |  | ✓ |  | ✓ | ✓ |
+| `sales.view` — Open the Sales & Orders module | ✓ | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  | ✓ | ✓ |
+| `products.view` — Open the Products & Pricing module | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ |
+| `inventory.view` — Open the Inventory module | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  | ✓ |
+| `manufacturing.view` — Open the Manufacturing module | ✓ | ✓ |  |  |  |  | ✓ |  |  | ✓ |  | ✓ |
+| `logistics.view` — Open the Dispatch & Logistics module | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  | ✓ | ✓ |
+| `finance.view` — Open the Finance & Tally module | ✓ | ✓ |  |  |  |  |  | ✓ |  |  |  | ✓ |
+| `agronomy.view` — Open the Agronomy Support module | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |  | ✓ |
+| `reports.view` — Open the Reports module | ✓ | ✓ | ✓ |  |  |  |  | ✓ |  |  |  | ✓ |
+| `admin.view` — Open the Administration module | ✓ |  |  |  |  |  |  |  |  |  |  | ✓ |
+| `admin.employees.read` — View employees and their role assignments | ✓ |  |  |  |  |  |  |  |  |  |  | ✓ |
+| `admin.employees.manage` — Create and update employee records and identity links | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| `admin.roles.read` — View roles and permissions | ✓ |  |  |  |  |  |  |  |  |  |  | ✓ |
+| `admin.roles.assign` — Grant and revoke employee roles | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| `audit.read` — Search the audit log | ✓ |  |  |  |  |  |  |  |  |  |  | ✓ |
+| `crm.organisations.read` — View customer accounts, contacts, addresses and customer 360 | ✓ | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | ✓ |  | ✓ | ✓ |
+| `crm.organisations.manage` — Create and update customer accounts, contacts and addresses | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
+| `crm.leads.read` — View leads and their activity history | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
+| `crm.leads.capture` — Capture new leads | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
+| `crm.leads.manage` — Update lead status, priority, notes and follow-ups; log activities | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
+| `crm.leads.assign` — Assign leads to other employees | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
+| `crm.leads.convert` — Convert qualified leads into customer accounts | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
+| `crm.duplicates.review` — Confirm or dismiss possible duplicate matches | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
+| `crm.territories.manage` — Create sales territories | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+
+## Questions for GBO
+
+1. Is the role list right? Merge, split or rename any role.
+2. Should `executive` see Administration (read-only)? Currently no.
+3. Should `finance` see Inventory and Logistics for reconciliation? Currently no.
+4. Which roles besides `super_admin` and `finance` must use MFA?
+5. Who besides `super_admin` may grant roles? Currently nobody: `admin.roles.assign` is granted only to `super_admin`. If GBO gives it to another role, that role still cannot grant or revoke `super_admin`, but could grant any other role, including ones with more access than its own. Tell us if grants should be limited further.
+6. CRM grants (phase 2): do the work permissions for `sales_executive` and `export_manager` look right? Should `agronomist`, `finance` and `dispatch_logistics` see customer accounts (currently read-only on accounts, no leads)? `executive` and `auditor` currently read both leads and accounts.
+7. Who may own leads and accounts? Currently anyone holding `crm.leads.manage`. Only `sales_manager` (and `super_admin`) may assign leads to others, change an account owner and review duplicates.

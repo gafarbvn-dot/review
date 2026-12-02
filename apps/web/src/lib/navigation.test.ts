@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+
+import { NAV_ITEMS, visibleNav } from "./navigation";
+
+describe("visibleNav", () => {
+  it("shows nothing without permissions", () => {
+    expect(visibleNav([])).toEqual([]);
+  });
+
+  it("shows only modules the user can open", () => {
+    const keys = visibleNav(["crm.view", "sales.view"]).map((i) => i.key);
+    expect(keys).toEqual(["crm", "sales"]);
+  });
+
+  it("filters admin sub-pages by their own permission", () => {
+    const [admin] = visibleNav(["admin.view", "audit.read"]);
+    expect(admin?.children?.map((c) => c.href)).toEqual(["/admin/audit"]);
+  });
+
+  it("lists every module from the brief exactly once", () => {
+    expect(NAV_ITEMS).toHaveLength(11);
+    expect(new Set(NAV_ITEMS.map((i) => i.key)).size).toBe(11);
+  });
+
+  it("marks CRM (phase 2) and Administration (phase 1) as built", () => {
+    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "admin"]);
+  });
+
+  it("shows CRM sub-pages by their own permission", () => {
+    const [crm] = visibleNav(["crm.view", "crm.organisations.read"]);
+    expect(crm?.children?.map((c) => c.href)).toEqual(["/crm/customers"]);
+  });
+});

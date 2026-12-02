@@ -1,0 +1,2159 @@
+openapi: 3.1.0
+info:
+  title: GBO-IP API
+  version: 1.0.0
+  summary: Application API for Gujarat Bio Organics Integrated Business & Intelligence Platform
+  description: |
+    Proposed v1 API contract for GBO-IP. The API is the only supported application
+    interface to the PostgreSQL database; browsers and mobile clients must not connect
+    directly to PostgreSQL.
+
+    Architecture assumptions:
+    - One company operating initially from one warehouse/facility and one manufacturing plant.
+    - Data model and API support multiple facilities and plants in future.
+    - One TallyPrime desktop installation; it may contain multiple Tally companies.
+    - TallyPrime remains the statutory accounting system of record.
+    - Shipment tracking is entered manually in v1; provider/API tracking can be added later.
+    - Customer delivery confirmation is supported by secure web link and WhatsApp.
+    - WhatsApp BSP credentials and Tally connector credentials are server-side secrets.
+servers:
+  - url: https://api.gbo-ip.example.com/api/v1
+    description: Production placeholder; replace with GBO's deployed API hostname.
+  - url: https://staging-api.gbo-ip.example.com/api/v1
+    description: Staging placeholder.
+tags:
+  - name: Health
+  - name: Core
+  - name: CRM
+  - name: Products
+  - name: Sales
+  - name: Inventory
+  - name: Manufacturing
+  - name: Logistics
+  - name: Customer Confirmation
+  - name: Files
+  - name: TallyPrime
+  - name: Agronomy
+  - name: Intelligence
+  - name: Administration
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [Health]
+      security: []
+      summary: Liveness check
+      responses:
+        '200':
+          description: API process is responding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /ready:
+    get:
+      tags: [Health]
+      security: []
+      summary: Readiness check
+      responses:
+        '200':
+          description: Required dependencies are ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /organisations:
+    get:
+      tags: [Core]
+      summary: Search organisations and customer accounts
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: organisation_type
+          in: query
+          schema: { type: string, enum: [farmer, retailer, dealer, distributor, super_stockist, oem, private_label, exporter, importer, institution, supplier, transporter, other] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [prospect, active, inactive, blocked] }
+      responses:
+        '200':
+          description: Organisation page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationPage'
+    post:
+      tags: [Core]
+      summary: Create an organisation/customer account
+      description: Use an idempotency key for safe retries. A possible duplicate should be flagged for review rather than silently creating a second account.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganisationCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /organisations/{organisationId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Core]
+      summary: Get organisation details
+      responses:
+        '200':
+          description: Organisation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Core]
+      summary: Update organisation
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganisationPatch' }
+      responses:
+        '200':
+          description: Updated organisation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+  /organisations/{organisationId}/contacts:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Core]
+      summary: List organisation contacts
+      responses:
+        '200':
+          description: Contacts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactList' }
+    post:
+      tags: [Core]
+      summary: Add a contact to an organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactCreate' }
+      responses:
+        '201':
+          description: Contact created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contact' }
+  /leads:
+    get:
+      tags: [CRM]
+      summary: Search and filter leads
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema: { type: string, enum: [new, assigned, contacted, qualified, converted, lost, junk] }
+        - name: owner_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: source
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lead page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeadPage' }
+    post:
+      tags: [CRM]
+      summary: Capture a lead
+      description: Accept leads from website forms, WhatsApp, calls, social campaigns, exhibitions, referrals and manual entry. Deduplication is performed using configured phone/email/company matching rules.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadCreate' }
+      responses:
+        '201':
+          description: Lead created or matched according to deduplication policy.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeadCaptureResult' }
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /leads/{leadId}:
+    parameters:
+      - $ref: '#/components/parameters/LeadId'
+    get:
+      tags: [CRM]
+      summary: Get lead record
+      responses:
+        '200':
+          description: Lead.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lead' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [CRM]
+      summary: Update lead status, owner or details
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadPatch' }
+      responses:
+        '200':
+          description: Updated lead.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lead' }
+  /leads/{leadId}/activities:
+    parameters:
+      - $ref: '#/components/parameters/LeadId'
+    get:
+      tags: [CRM]
+      summary: List lead activities
+      responses:
+        '200':
+          description: Activity history.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityList' }
+    post:
+      tags: [CRM]
+      summary: Record a call, meeting, message or follow-up
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivityCreate' }
+      responses:
+        '201':
+          description: Activity recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Activity' }
+  /leads/{leadId}/convert:
+    post:
+      tags: [CRM]
+      summary: Convert qualified lead into an organisation/customer
+      description: Conversion is transactional and duplicate-safe. It links the lead to an existing organisation when a confirmed match is selected; otherwise it creates a new organisation and primary contact.
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadConvertRequest' }
+      responses:
+        '200':
+          description: Lead converted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeadConvertResult' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /products:
+    get:
+      tags: [Products]
+      summary: Search product catalogue
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: active
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Product page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+    post:
+      tags: [Products]
+      summary: Create product master
+      description: Restricted to product master administrators.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductCreate' }
+      responses:
+        '201':
+          description: Product created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+  /products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      summary: Get product details
+      responses:
+        '200':
+          description: Product.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    patch:
+      tags: [Products]
+      summary: Update product master
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductPatch' }
+      responses:
+        '200':
+          description: Updated product.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+  /quotations:
+    get:
+      tags: [Sales]
+      summary: Search quotations
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: organisation_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, submitted, approved, rejected, accepted, expired, converted] }
+      responses:
+        '200':
+          description: Quotation page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuotationPage' }
+    post:
+      tags: [Sales]
+      summary: Create quotation
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotationCreate' }
+      responses:
+        '201':
+          description: Quotation created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+  /quotations/{quotationId}/submit:
+    post:
+      tags: [Sales]
+      summary: Submit quotation for approval or customer issue
+      parameters:
+        - name: quotationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Submitted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quotation' }
+  /quotations/{quotationId}/convert-to-order:
+    post:
+      tags: [Sales]
+      summary: Convert accepted quotation to sales order
+      parameters:
+        - name: quotationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Sales order created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrder' }
+  /sales-orders:
+    get:
+      tags: [Sales]
+      summary: Search sales orders
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: organisation_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: from_date
+          in: query
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Sales order page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrderPage' }
+    post:
+      tags: [Sales]
+      summary: Create sales order
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SalesOrderCreate' }
+      responses:
+        '201':
+          description: Sales order created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrder' }
+  /sales-orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [Sales]
+      summary: Get sales order and fulfilment summary
+      responses:
+        '200':
+          description: Sales order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrder' }
+    patch:
+      tags: [Sales]
+      summary: Update permitted order fields
+      description: Confirmed orders cannot be freely edited; changes to price, quantity or customer require an authorised amendment workflow.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SalesOrderPatch' }
+      responses:
+        '200':
+          description: Updated order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrder' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /sales-orders/{orderId}/confirm:
+    post:
+      tags: [Sales]
+      summary: Confirm sales order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Order confirmed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesOrder' }
+  /facilities:
+    get:
+      tags: [Inventory]
+      summary: List warehouses, plants and other facilities
+      responses:
+        '200':
+          description: Facilities.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FacilityList' }
+  /inventory/availability:
+    get:
+      tags: [Inventory]
+      summary: Get available stock by product and facility
+      parameters:
+        - name: product_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: facility_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: batch_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stock availability.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockAvailability' }
+  /inventory/reservations:
+    post:
+      tags: [Inventory]
+      summary: Reserve stock for a sales order
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationCreate' }
+      responses:
+        '201':
+          description: Reservation created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '409':
+          description: Insufficient available stock or conflicting reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /inventory/movements:
+    post:
+      tags: [Inventory]
+      summary: Record an authorised stock movement
+      description: Stock ledger is append-only. Corrections are reversal movements, not edits to historical movements.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StockMovementCreate' }
+      responses:
+        '201':
+          description: Movement recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockMovement' }
+  /batches:
+    get:
+      tags: [Inventory]
+      summary: Search production and inventory batches
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: product_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Batch page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchPage' }
+  /manufacturing/production-orders:
+    get:
+      tags: [Manufacturing]
+      summary: Search production orders
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: facility_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Production order page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductionOrderPage' }
+    post:
+      tags: [Manufacturing]
+      summary: Create production order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductionOrderCreate' }
+      responses:
+        '201':
+          description: Production order created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductionOrder' }
+  /manufacturing/production-orders/{productionOrderId}/complete:
+    post:
+      tags: [Manufacturing]
+      summary: Complete production and create output batch
+      parameters:
+        - name: productionOrderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductionCompletion' }
+      responses:
+        '200':
+          description: Production completed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductionOrder' }
+  /dispatches:
+    get:
+      tags: [Logistics]
+      summary: Search dispatches
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: order_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: from_date
+          in: query
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Dispatch page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DispatchPage' }
+    post:
+      tags: [Logistics]
+      summary: Create dispatch against a confirmed sales order
+      description: Supports partial dispatches. Dispatch quantities cannot exceed unfulfilled order quantities or valid stock reservations.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispatchCreate' }
+      responses:
+        '201':
+          description: Dispatch created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispatch' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /dispatches/{dispatchId}:
+    parameters:
+      - $ref: '#/components/parameters/DispatchId'
+    get:
+      tags: [Logistics]
+      summary: Get dispatch details
+      responses:
+        '200':
+          description: Dispatch.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispatch' }
+  /dispatches/{dispatchId}/shipments:
+    post:
+      tags: [Logistics]
+      summary: Register shipment and transporter details
+      parameters:
+        - name: dispatchId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShipmentCreate' }
+      responses:
+        '201':
+          description: Shipment registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shipment' }
+  /shipments/{shipmentId}:
+    parameters:
+      - $ref: '#/components/parameters/ShipmentId'
+    get:
+      tags: [Logistics]
+      summary: Get shipment status and event timeline
+      responses:
+        '200':
+          description: Shipment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shipment' }
+  /shipments/{shipmentId}/tracking-events:
+    post:
+      tags: [Logistics]
+      summary: Add manual shipment tracking event
+      description: v1 tracking is manual. Keep source as manual; later integrations may add carrier_api without changing the customer-facing timeline contract.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrackingEventCreate' }
+      responses:
+        '201':
+          description: Tracking event recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackingEvent' }
+  /shipments/{shipmentId}/issues:
+    post:
+      tags: [Logistics]
+      summary: Report logistics hurdle, shortage, damage or delay
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LogisticsIssueCreate' }
+      responses:
+        '201':
+          description: Issue logged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogisticsIssue' }
+  /shipments/{shipmentId}/notify-customer:
+    post:
+      tags: [Logistics]
+      summary: Send dispatch/shipment notification to customer
+      description: Sends through one or both configured channels. The API records provider message IDs and delivery status; it must not expose BSP credentials.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShipmentNotificationRequest' }
+      responses:
+        '202':
+          description: Notification queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationAccepted' }
+  /shipments/{shipmentId}/delivery-confirmation:
+    post:
+      tags: [Customer Confirmation]
+      summary: Create customer delivery-confirmation request
+      description: Creates a cryptographically random, single-use, expiring token. Store only its hash. Deliver the link via WhatsApp or another approved channel.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmationRequestCreate' }
+      responses:
+        '202':
+          description: Confirmation request queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfirmationRequestResult' }
+  /public/delivery-confirmations/{token}:
+    get:
+      tags: [Customer Confirmation]
+      security: []
+      summary: Resolve a secure customer confirmation link
+      description: Public response contains only the shipment information needed to confirm receipt. Apply rate limits and avoid revealing internal order/customer data.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 32 }
+      responses:
+        '200':
+          description: Confirmation page data.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicConfirmationView' }
+        '404':
+          description: Invalid, expired, revoked or already-used token.
+  /public/delivery-confirmations/{token}/submit:
+    post:
+      tags: [Customer Confirmation]
+      security: []
+      summary: Submit customer receipt confirmation
+      description: Token is single-use. Capture per-item received quantities, condition, discrepancy notes, confirmer name and timestamp. Optional OTP or verified WhatsApp identity may be required by policy.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 32 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicConfirmationSubmit' }
+      responses:
+        '201':
+          description: Confirmation recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryConfirmation' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /shipments/{shipmentId}/pod:
+    post:
+      tags: [Files]
+      summary: Register proof of delivery
+      description: Upload bytes to private object storage using a short-lived signed upload URL issued by the file service; then register metadata here. Do not accept arbitrary public file URLs.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PodCreate' }
+      responses:
+        '201':
+          description: POD registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pod' }
+  /shipments/{shipmentId}/claims:
+    post:
+      tags: [Logistics]
+      summary: Raise customer delivery claim
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimCreate' }
+      responses:
+        '201':
+          description: Claim created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Claim' }
+  /files/upload-intents:
+    post:
+      tags: [Files]
+      summary: Create secure file-upload intent
+      description: Validates file name, MIME type and size; returns a short-lived signed URL for private object storage. Malware scanning and content-type verification are required before the file is trusted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadIntentCreate' }
+      responses:
+        '201':
+          description: Upload intent created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadIntent' }
+  /tally/sync-runs:
+    get:
+      tags: [TallyPrime]
+      summary: List TallyPrime synchronisation runs
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema: { type: string, enum: [queued, running, succeeded, partial, failed] }
+      responses:
+        '200':
+          description: Sync run page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncRunPage' }
+    post:
+      tags: [TallyPrime]
+      summary: Request a TallyPrime synchronisation
+      description: Admin-only. Enqueues a job for the authenticated local connector. The cloud API must not directly reach or expose the TallyPrime desktop XML/HTTP listener.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TallySyncRequest' }
+      responses:
+        '202':
+          description: Sync job queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncRun' }
+  /tally/connector/heartbeat:
+    post:
+      tags: [TallyPrime, Administration]
+      security:
+        - connectorAuth: []
+      summary: Local connector heartbeat
+      description: Called by the installed GBO-IP Windows connector over outbound TLS. Connector credentials are separate from employee user tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConnectorHeartbeat' }
+      responses:
+        '200':
+          description: Heartbeat accepted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConnectorStatus' }
+  /tally/connector/jobs/next:
+    get:
+      tags: [TallyPrime, Administration]
+      security:
+        - connectorAuth: []
+      summary: Fetch next queued Tally connector job
+      responses:
+        '200':
+          description: Job or empty queue.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConnectorJobEnvelope' }
+  /tally/connector/jobs/{jobId}/result:
+    post:
+      tags: [TallyPrime, Administration]
+      security:
+        - connectorAuth: []
+      summary: Submit connector job result
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConnectorJobResult' }
+      responses:
+        '202':
+          description: Result accepted for validation and processing.
+  /agronomy/farms:
+    get:
+      tags: [Agronomy]
+      summary: Search farmer farms/orchards
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: crop
+          in: query
+          schema: { type: string }
+        - name: organisation_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Farm page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FarmPage' }
+    post:
+      tags: [Agronomy]
+      summary: Register farm/orchard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FarmCreate' }
+      responses:
+        '201':
+          description: Farm created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Farm' }
+  /agronomy/cases:
+    get:
+      tags: [Agronomy]
+      summary: Search agronomy support cases
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: crop
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: assigned_to
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Case page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgronomyCasePage' }
+    post:
+      tags: [Agronomy]
+      summary: Create farmer/agronomy support case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgronomyCaseCreate' }
+      responses:
+        '201':
+          description: Case created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgronomyCase' }
+  /agronomy/cases/{caseId}/recommendations:
+    post:
+      tags: [Agronomy]
+      summary: Add agronomy recommendation
+      description: Recommendations should retain author, reviewer/approval status, crop context, application dose, method, timing, safety notes and source references. AI-generated recommendations must be labelled and reviewed according to GBO policy.
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecommendationCreate' }
+      responses:
+        '201':
+          description: Recommendation recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recommendation' }
+  /intelligence/dashboard:
+    get:
+      tags: [Intelligence]
+      summary: Executive command-centre KPI snapshot
+      description: Returns permission-filtered aggregates and data freshness timestamps. Dashboard figures should be derived from operational read models and reconciled accounting snapshots.
+      parameters:
+        - name: from_date
+          in: query
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          schema: { type: string, format: date }
+        - name: facility_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: KPI snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+  /admin/audit-events:
+    get:
+      tags: [Administration]
+      summary: Search audit events
+      description: Restricted to authorised administrators/auditors. Audit records are append-only.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: actor_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: entity_type
+          in: query
+          schema: { type: string }
+        - name: entity_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Audit event page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEventPage' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Employee identity token from configured OIDC identity provider.
+    connectorAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Dedicated, rotatable machine credential for the local Tally connector.
+  parameters:
+    Search:
+      name: q
+      in: query
+      schema: { type: string, maxLength: 200 }
+      description: Search term.
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 128 }
+      description: Client-generated unique key retained by the server for the configured idempotency window.
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      schema: { type: string }
+      description: Optional entity version/ETag to prevent lost updates; production clients should send it on updates.
+    OrganisationId:
+      name: organisationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LeadId:
+      name: leadId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DispatchId:
+      name: dispatchId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ShipmentId:
+      name: shipmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    NotFound:
+      description: Resource not found or not visible to this user.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: State conflict, duplicate request or business-rule violation.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ValidationError' }
+    PreconditionFailed:
+      description: Entity changed since the client last read it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: Dependency unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Health:
+      type: object
+      required: [status, timestamp]
+      properties:
+        status: { type: string, enum: [ok, ready, degraded] }
+        timestamp: { type: string, format: date-time }
+        version: { type: string }
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: { type: string, examples: [INSUFFICIENT_STOCK] }
+        message: { type: string }
+        request_id: { type: string }
+        details: { type: object, additionalProperties: true }
+    ValidationError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            field_errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+    PageMeta:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        page: { type: integer }
+        page_size: { type: integer }
+        total: { type: integer }
+        has_more: { type: boolean }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: string, pattern: '^-?[0-9]+(\.[0-9]{1,4})?$', examples: ['12500.00'] }
+        currency: { type: string, pattern: '^[A-Z]{3}$', examples: [INR] }
+      description: Decimal amount encoded as a string to avoid floating-point rounding.
+    Quantity:
+      type: object
+      required: [value, unit]
+      properties:
+        value: { type: string, pattern: '^-?[0-9]+(\.[0-9]{1,6})?$' }
+        unit: { type: string, examples: [kg] }
+    OrganisationCreate:
+      type: object
+      required: [name, organisation_type]
+      properties:
+        name: { type: string, maxLength: 200 }
+        organisation_type: { type: string, enum: [farmer, retailer, dealer, distributor, super_stockist, oem, private_label, exporter, importer, institution, supplier, transporter, other] }
+        roles: { type: array, items: { type: string } }
+        phone: { type: string }
+        email: { type: string, format: email }
+        gstin: { type: string }
+        country_code: { type: string, default: IN }
+        territory_id: { type: string, format: uuid }
+        notes: { type: string }
+    OrganisationPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string }
+        status: { type: string, enum: [prospect, active, inactive, blocked] }
+        phone: { type: string }
+        email: { type: string, format: email }
+        gstin: { type: string }
+        territory_id: { type: string, format: uuid }
+        notes: { type: string }
+    Organisation:
+      allOf:
+        - $ref: '#/components/schemas/OrganisationCreate'
+        - type: object
+          required: [id, status, created_at, updated_at]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            version: { type: integer }
+    OrganisationPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Organisation' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    ContactCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        designation: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        email: { type: string, format: email }
+        is_primary: { type: boolean, default: false }
+        preferred_language: { type: string, enum: [en, hi, gu] }
+    Contact:
+      allOf:
+        - $ref: '#/components/schemas/ContactCreate'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    ContactList:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Contact' } }
+    LeadCreate:
+      type: object
+      required: [name, source]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string, format: email }
+        organisation_name: { type: string }
+        source: { type: string, examples: [website, whatsapp, facebook, phone, exhibition, referral, manual] }
+        campaign: { type: string }
+        crop_interest: { type: array, items: { type: string } }
+        product_interest: { type: array, items: { type: string, format: uuid } }
+        territory_id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        notes: { type: string }
+    LeadPatch:
+      type: object
+      minProperties: 1
+      properties:
+        status: { type: string, enum: [new, assigned, contacted, qualified, converted, lost, junk] }
+        owner_id: { type: string, format: uuid }
+        priority: { type: string, enum: [low, normal, high, urgent] }
+        notes: { type: string }
+        next_follow_up_at: { type: string, format: date-time }
+    Lead:
+      allOf:
+        - $ref: '#/components/schemas/LeadCreate'
+        - type: object
+          required: [id, status, created_at]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string }
+            matched_organisation_id: { type: string, format: uuid }
+            created_at: { type: string, format: date-time }
+            version: { type: integer }
+    LeadPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Lead' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    LeadCaptureResult:
+      type: object
+      required: [lead, duplicate_check]
+      properties:
+        lead: { $ref: '#/components/schemas/Lead' }
+        duplicate_check: { type: string, enum: [new_record, possible_duplicate, matched_existing] }
+        possible_matches:
+          type: array
+          items:
+            type: object
+            properties:
+              organisation_id: { type: string, format: uuid }
+              lead_id: { type: string, format: uuid }
+              match_reason: { type: string }
+    ActivityCreate:
+      type: object
+      required: [activity_type, occurred_at]
+      properties:
+        activity_type: { type: string, enum: [call, whatsapp, email, meeting, visit, note, task] }
+        subject: { type: string }
+        notes: { type: string }
+        outcome: { type: string }
+        occurred_at: { type: string, format: date-time }
+        next_follow_up_at: { type: string, format: date-time }
+        assigned_to: { type: string, format: uuid }
+    Activity:
+      allOf:
+        - $ref: '#/components/schemas/ActivityCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            lead_id: { type: string, format: uuid }
+            created_by: { type: string, format: uuid }
+    ActivityList:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+    LeadConvertRequest:
+      type: object
+      properties:
+        existing_organisation_id: { type: string, format: uuid }
+        create_organisation:
+          $ref: '#/components/schemas/OrganisationCreate'
+        primary_contact:
+          $ref: '#/components/schemas/ContactCreate'
+      oneOf:
+        - required: [existing_organisation_id]
+        - required: [create_organisation, primary_contact]
+    LeadConvertResult:
+      type: object
+      required: [lead_id, organisation_id, result]
+      properties:
+        lead_id: { type: string, format: uuid }
+        organisation_id: { type: string, format: uuid }
+        result: { type: string, enum: [linked_existing, created_new] }
+    ProductCreate:
+      type: object
+      required: [sku, name, base_unit]
+      properties:
+        sku: { type: string }
+        name: { type: string }
+        category_id: { type: string, format: uuid }
+        product_type: { type: string, enum: [fertilizer, biostimulant, biofertilizer, soil_conditioner, input, service, other] }
+        base_unit: { type: string, examples: [kg] }
+        description: { type: string }
+        active: { type: boolean, default: true }
+    ProductPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string }
+        description: { type: string }
+        active: { type: boolean }
+        category_id: { type: string, format: uuid }
+    Product:
+      allOf:
+        - $ref: '#/components/schemas/ProductCreate'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+            active: { type: boolean }
+            created_at: { type: string, format: date-time }
+    ProductPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Product' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    OrderItemInput:
+      type: object
+      required: [product_id, quantity, unit_price]
+      properties:
+        product_id: { type: string, format: uuid }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        unit_price: { $ref: '#/components/schemas/Money' }
+        discount_percent: { type: number, minimum: 0, maximum: 100 }
+        tax_code: { type: string }
+    QuotationCreate:
+      type: object
+      required: [organisation_id, currency, items]
+      properties:
+        organisation_id: { type: string, format: uuid }
+        currency: { type: string, default: INR }
+        valid_until: { type: string, format: date }
+        payment_terms: { type: string }
+        delivery_terms: { type: string }
+        items: { type: array, minItems: 1, items: { $ref: '#/components/schemas/OrderItemInput' } }
+    Quotation:
+      allOf:
+        - $ref: '#/components/schemas/QuotationCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            quotation_number: { type: string }
+            status: { type: string }
+            total: { $ref: '#/components/schemas/Money' }
+    QuotationPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Quotation' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    SalesOrderCreate:
+      type: object
+      required: [organisation_id, currency, items]
+      properties:
+        organisation_id: { type: string, format: uuid }
+        quotation_id: { type: string, format: uuid }
+        currency: { type: string, default: INR }
+        requested_delivery_date: { type: string, format: date }
+        delivery_address_id: { type: string, format: uuid }
+        payment_terms: { type: string }
+        customer_po_number: { type: string }
+        items: { type: array, minItems: 1, items: { $ref: '#/components/schemas/OrderItemInput' } }
+    SalesOrderPatch:
+      type: object
+      minProperties: 1
+      properties:
+        requested_delivery_date: { type: string, format: date }
+        delivery_address_id: { type: string, format: uuid }
+        internal_notes: { type: string }
+    SalesOrder:
+      allOf:
+        - $ref: '#/components/schemas/SalesOrderCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            order_number: { type: string }
+            status: { type: string }
+            total: { $ref: '#/components/schemas/Money' }
+            fulfilled_quantity_summary: { type: object, additionalProperties: true }
+            created_at: { type: string, format: date-time }
+    SalesOrderPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/SalesOrder' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    FacilityList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              facility_type: { type: string, enum: [warehouse, manufacturing_plant, office, third_party] }
+              active: { type: boolean }
+    StockAvailability:
+      type: object
+      properties:
+        product_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        on_hand: { $ref: '#/components/schemas/Quantity' }
+        reserved: { $ref: '#/components/schemas/Quantity' }
+        available: { $ref: '#/components/schemas/Quantity' }
+        as_of: { type: string, format: date-time }
+        batches:
+          type: array
+          items:
+            type: object
+            properties:
+              batch_id: { type: string, format: uuid }
+              batch_number: { type: string }
+              available: { $ref: '#/components/schemas/Quantity' }
+              expiry_date: { type: string, format: date }
+    ReservationCreate:
+      type: object
+      required: [order_id, facility_id, items]
+      properties:
+        order_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        items:
+          type: array
+          items:
+            type: object
+            required: [order_item_id, quantity]
+            properties:
+              order_item_id: { type: string, format: uuid }
+              batch_id: { type: string, format: uuid }
+              quantity: { $ref: '#/components/schemas/Quantity' }
+    Reservation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        order_id: { type: string, format: uuid }
+        status: { type: string, enum: [active, partially_fulfilled, fulfilled, released, expired] }
+        items: { type: array, items: { type: object, additionalProperties: true } }
+    StockMovementCreate:
+      type: object
+      required: [product_id, facility_id, movement_type, quantity, reference_type, reference_id]
+      properties:
+        product_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        batch_id: { type: string, format: uuid }
+        movement_type: { type: string, enum: [receipt, production_output, production_consumption, dispatch, transfer_in, transfer_out, adjustment_in, adjustment_out, return_in, reversal] }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        reference_type: { type: string }
+        reference_id: { type: string, format: uuid }
+        notes: { type: string }
+    StockMovement:
+      allOf:
+        - $ref: '#/components/schemas/StockMovementCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            recorded_at: { type: string, format: date-time }
+    BatchPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              batch_number: { type: string }
+              product_id: { type: string, format: uuid }
+              manufacture_date: { type: string, format: date }
+              expiry_date: { type: string, format: date }
+              status: { type: string }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    ProductionOrderCreate:
+      type: object
+      required: [facility_id, product_id, planned_quantity]
+      properties:
+        facility_id: { type: string, format: uuid }
+        product_id: { type: string, format: uuid }
+        bom_id: { type: string, format: uuid }
+        planned_quantity: { $ref: '#/components/schemas/Quantity' }
+        planned_start: { type: string, format: date-time }
+        planned_end: { type: string, format: date-time }
+        notes: { type: string }
+    ProductionOrder:
+      allOf:
+        - $ref: '#/components/schemas/ProductionOrderCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            production_order_number: { type: string }
+            status: { type: string }
+            output_batch_id: { type: string, format: uuid }
+    ProductionOrderPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ProductionOrder' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    ProductionCompletion:
+      type: object
+      required: [actual_output, batch_number, manufacture_date]
+      properties:
+        actual_output: { $ref: '#/components/schemas/Quantity' }
+        batch_number: { type: string }
+        manufacture_date: { type: string, format: date }
+        expiry_date: { type: string, format: date }
+        qc_status: { type: string, enum: [pending, passed, failed, conditional] }
+        qc_reference: { type: string }
+        notes: { type: string }
+    DispatchCreate:
+      type: object
+      required: [order_id, facility_id, items]
+      properties:
+        order_id: { type: string, format: uuid }
+        facility_id: { type: string, format: uuid }
+        dispatch_date: { type: string, format: date }
+        vehicle_number: { type: string }
+        transporter_id: { type: string, format: uuid }
+        eway_bill_number: { type: string }
+        lr_number: { type: string }
+        freight: { $ref: '#/components/schemas/Money' }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [order_item_id, batch_id, quantity]
+            properties:
+              order_item_id: { type: string, format: uuid }
+              batch_id: { type: string, format: uuid }
+              quantity: { $ref: '#/components/schemas/Quantity' }
+    Dispatch:
+      allOf:
+        - $ref: '#/components/schemas/DispatchCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            dispatch_number: { type: string }
+            status: { type: string }
+            shipment_id: { type: string, format: uuid }
+    DispatchPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Dispatch' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    ShipmentCreate:
+      type: object
+      required: [transporter_name, tracking_mode]
+      properties:
+        transporter_id: { type: string, format: uuid }
+        transporter_name: { type: string }
+        vehicle_number: { type: string }
+        driver_phone: { type: string }
+        lr_number: { type: string }
+        tracking_mode: { type: string, enum: [manual, carrier_api] }
+        tracking_reference: { type: string }
+        dispatched_at: { type: string, format: date-time }
+        expected_delivery_at: { type: string, format: date-time }
+    Shipment:
+      allOf:
+        - $ref: '#/components/schemas/ShipmentCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            dispatch_id: { type: string, format: uuid }
+            status: { type: string }
+            tracking_events: { type: array, items: { $ref: '#/components/schemas/TrackingEvent' } }
+    TrackingEventCreate:
+      type: object
+      required: [event_type, event_time, source]
+      properties:
+        event_type: { type: string, enum: [booked, picked_up, in_transit, delayed, reached_hub, out_for_delivery, delivered, exception, returned] }
+        event_time: { type: string, format: date-time }
+        location_text: { type: string }
+        notes: { type: string }
+        source: { type: string, enum: [manual, carrier_api] }
+        attachment_id: { type: string, format: uuid }
+    TrackingEvent:
+      allOf:
+        - $ref: '#/components/schemas/TrackingEventCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            recorded_by: { type: string, format: uuid }
+    LogisticsIssueCreate:
+      type: object
+      required: [issue_type, description]
+      properties:
+        issue_type: { type: string, enum: [delay, shortage, damage, wrong_goods, address_problem, transporter_problem, freight_dispute, other] }
+        severity: { type: string, enum: [low, medium, high, critical] }
+        description: { type: string }
+        affected_items: { type: array, items: { type: object, additionalProperties: true } }
+        attachment_ids: { type: array, items: { type: string, format: uuid } }
+    LogisticsIssue:
+      allOf:
+        - $ref: '#/components/schemas/LogisticsIssueCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [open, investigating, awaiting_customer, resolved, closed] }
+    ShipmentNotificationRequest:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, enum: [whatsapp, secure_link] }
+        template_code: { type: string, examples: [dispatch_update_en] }
+        language: { type: string, enum: [en, hi, gu], default: en }
+        include_tracking_summary: { type: boolean, default: true }
+        recipient_contact_id: { type: string, format: uuid }
+    NotificationAccepted:
+      type: object
+      properties:
+        notification_id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, processing] }
+        channels: { type: array, items: { type: string } }
+    ConfirmationRequestCreate:
+      type: object
+      required: [channels, expires_in_hours]
+      properties:
+        channels:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, enum: [whatsapp, secure_link] }
+        expires_in_hours: { type: integer, minimum: 1, maximum: 336, default: 72 }
+        require_otp: { type: boolean, default: false }
+        language: { type: string, enum: [en, hi, gu], default: en }
+        recipient_contact_id: { type: string, format: uuid }
+    ConfirmationRequestResult:
+      type: object
+      properties:
+        request_id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, sent, failed] }
+        expires_at: { type: string, format: date-time }
+    PublicConfirmationView:
+      type: object
+      properties:
+        shipment_reference: { type: string }
+        dispatch_date: { type: string, format: date }
+        transporter_name: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              description: { type: string }
+              dispatched_quantity: { $ref: '#/components/schemas/Quantity' }
+        expires_at: { type: string, format: date-time }
+    PublicConfirmationSubmit:
+      type: object
+      required: [confirmer_name, receipt_status, items]
+      properties:
+        confirmer_name: { type: string }
+        confirmer_phone: { type: string }
+        receipt_status: { type: string, enum: [received_complete, received_with_discrepancy, not_received] }
+        received_at: { type: string, format: date-time }
+        condition: { type: string, enum: [good, damaged, wet, tampered, unknown] }
+        notes: { type: string }
+        otp: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [dispatch_item_id, received_quantity]
+            properties:
+              dispatch_item_id: { type: string, format: uuid }
+              received_quantity: { $ref: '#/components/schemas/Quantity' }
+              discrepancy_reason: { type: string }
+        acknowledgement: { type: boolean, const: true }
+    DeliveryConfirmation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shipment_id: { type: string, format: uuid }
+        receipt_status: { type: string }
+        confirmer_name: { type: string }
+        confirmed_at: { type: string, format: date-time }
+        verification_method: { type: string, enum: [secure_token, otp, verified_whatsapp, staff_recorded] }
+    PodCreate:
+      type: object
+      required: [file_id, document_type]
+      properties:
+        file_id: { type: string, format: uuid }
+        document_type: { type: string, enum: [signed_pod, delivery_photo, lorry_receipt, eway_bill, other] }
+        captured_at: { type: string, format: date-time }
+        notes: { type: string }
+    Pod:
+      allOf:
+        - $ref: '#/components/schemas/PodCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            shipment_id: { type: string, format: uuid }
+            verification_status: { type: string, enum: [pending, verified, rejected] }
+    ClaimCreate:
+      type: object
+      required: [claim_type, description]
+      properties:
+        claim_type: { type: string, enum: [shortage, damage, non_delivery, wrong_product, quality, freight, other] }
+        description: { type: string }
+        claimed_amount: { $ref: '#/components/schemas/Money' }
+        item_details: { type: array, items: { type: object, additionalProperties: true } }
+        evidence_file_ids: { type: array, items: { type: string, format: uuid } }
+    Claim:
+      allOf:
+        - $ref: '#/components/schemas/ClaimCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [open, under_review, approved, rejected, settled, closed] }
+            shipment_id: { type: string, format: uuid }
+    UploadIntentCreate:
+      type: object
+      required: [file_name, content_type, size_bytes, purpose]
+      properties:
+        file_name: { type: string }
+        content_type: { type: string }
+        size_bytes: { type: integer, minimum: 1 }
+        purpose: { type: string, enum: [pod, claim_evidence, agronomy_photo, product_document, export_document, other] }
+        related_entity_type: { type: string }
+        related_entity_id: { type: string, format: uuid }
+    UploadIntent:
+      type: object
+      properties:
+        file_id: { type: string, format: uuid }
+        upload_url: { type: string, format: uri }
+        expires_at: { type: string, format: date-time }
+        required_headers: { type: object, additionalProperties: { type: string } }
+    TallySyncRequest:
+      type: object
+      required: [tally_company_id, data_scope]
+      properties:
+        tally_company_id: { type: string, format: uuid }
+        data_scope: { type: array, items: { type: string, enum: [ledgers, vouchers, sales_invoices, receipts, credit_notes, outstanding] } }
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date }
+        mode: { type: string, enum: [incremental, full_reconciliation], default: incremental }
+    SyncRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, running, succeeded, partial, failed] }
+        requested_at: { type: string, format: date-time }
+    SyncRunPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/SyncRun' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    ConnectorHeartbeat:
+      type: object
+      required: [connector_id, version, status, observed_at]
+      properties:
+        connector_id: { type: string, format: uuid }
+        version: { type: string }
+        status: { type: string, enum: [online, degraded] }
+        tally_company_names: { type: array, items: { type: string } }
+        observed_at: { type: string, format: date-time }
+        diagnostics: { type: object, additionalProperties: true }
+    ConnectorStatus:
+      type: object
+      properties:
+        accepted: { type: boolean }
+        server_time: { type: string, format: date-time }
+        next_poll_after_seconds: { type: integer }
+    ConnectorJobEnvelope:
+      type: object
+      properties:
+        job:
+          oneOf:
+            - $ref: '#/components/schemas/ConnectorJob'
+            - type: 'null'
+    ConnectorJob:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        job_type: { type: string, enum: [export_tally_data, test_connection, reconcile] }
+        payload: { type: object, additionalProperties: true }
+    ConnectorJobResult:
+      type: object
+      required: [status, completed_at]
+      properties:
+        status: { type: string, enum: [succeeded, partial, failed] }
+        completed_at: { type: string, format: date-time }
+        records_read: { type: integer, minimum: 0 }
+        records_imported: { type: integer, minimum: 0 }
+        records_rejected: { type: integer, minimum: 0 }
+        result_reference: { type: string }
+        errors: { type: array, items: { type: object, additionalProperties: true } }
+    FarmCreate:
+      type: object
+      required: [organisation_id, farm_name, crop]
+      properties:
+        organisation_id: { type: string, format: uuid }
+        farm_name: { type: string }
+        crop: { type: string, examples: [mango] }
+        variety: { type: string }
+        area: { $ref: '#/components/schemas/Quantity' }
+        location_text: { type: string }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        irrigation_source: { type: string }
+        soil_test_file_id: { type: string, format: uuid }
+        water_test_file_id: { type: string, format: uuid }
+    Farm:
+      allOf:
+        - $ref: '#/components/schemas/FarmCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+    FarmPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Farm' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    AgronomyCaseCreate:
+      type: object
+      required: [organisation_id, crop, problem_summary]
+      properties:
+        organisation_id: { type: string, format: uuid }
+        farm_id: { type: string, format: uuid }
+        crop: { type: string }
+        variety: { type: string }
+        plant_age_years: { type: number, minimum: 0 }
+        growth_stage: { type: string }
+        problem_summary: { type: string }
+        symptoms: { type: array, items: { type: string } }
+        paclobutrazol_history: { type: string }
+        pump_capacity_litres: { type: number, minimum: 0 }
+        photo_file_ids: { type: array, items: { type: string, format: uuid } }
+        assigned_to: { type: string, format: uuid }
+    AgronomyCase:
+      allOf:
+        - $ref: '#/components/schemas/AgronomyCaseCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            case_number: { type: string }
+            status: { type: string, enum: [open, assessing, recommendation_pending, follow_up, resolved, closed] }
+    AgronomyCasePage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AgronomyCase' } }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    RecommendationCreate:
+      type: object
+      required: [recommendation_text, author_id]
+      properties:
+        recommendation_text: { type: string }
+        author_id: { type: string, format: uuid }
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: string, format: uuid }
+              dose: { $ref: '#/components/schemas/Quantity' }
+              application_method: { type: string }
+              timing: { type: string }
+        safety_notes: { type: string }
+        source_references: { type: array, items: { type: string } }
+        ai_generated: { type: boolean, default: false }
+        review_status: { type: string, enum: [not_required, pending, approved, rejected], default: pending }
+    Recommendation:
+      allOf:
+        - $ref: '#/components/schemas/RecommendationCreate'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            case_id: { type: string, format: uuid }
+            created_at: { type: string, format: date-time }
+    Dashboard:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from_date: { type: string, format: date }
+            to_date: { type: string, format: date }
+        sales:
+          type: object
+          properties:
+            order_value: { $ref: '#/components/schemas/Money' }
+            orders_count: { type: integer }
+            quotations_pending: { type: integer }
+            receivables: { $ref: '#/components/schemas/Money' }
+        operations:
+          type: object
+          properties:
+            open_production_orders: { type: integer }
+            dispatches_in_transit: { type: integer }
+            delivery_issues_open: { type: integer }
+            stock_alerts: { type: integer }
+        crm:
+          type: object
+          properties:
+            new_leads: { type: integer }
+            qualified_leads: { type: integer }
+            conversion_rate: { type: number }
+            overdue_followups: { type: integer }
+        data_freshness:
+          type: object
+          additionalProperties: { type: string, format: date-time }
+    AuditEventPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              actor_id: { type: string, format: uuid }
+              action: { type: string }
+              entity_type: { type: string }
+              entity_id: { type: string, format: uuid }
+              occurred_at: { type: string, format: date-time }
+              request_id: { type: string }
+              change_summary: { type: object, additionalProperties: true }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+
+x-gbo-ip-workflows:
+  lead_to_customer:
+    - Capture lead with source, campaign, phone/email and interest.
+    - Run duplicate matching; show possible matches to authorised user.
+    - Assign owner and record calls/WhatsApp/visits/follow-ups.
+    - Qualify lead; convert by linking to existing organisation or creating a new one.
+    - Preserve lead history and source attribution after conversion.
+  quotation_to_order:
+    - Create quotation with customer-specific price, tax and commercial terms.
+    - Submit for approval where discount/credit/price rules require it.
+    - Issue quotation; record acceptance and validity.
+    - Convert accepted quotation to order using an idempotent command.
+    - Confirm order after credit/commercial checks.
+  order_to_dispatch:
+    - Check stock availability by facility and batch.
+    - Reserve available stock; allow partial reservation with explicit exception.
+    - Create one or more dispatches against order items.
+    - Validate cumulative dispatched quantity does not exceed confirmed order quantity.
+    - Create shipment, record transporter/LR/vehicle/freight and manual tracking events.
+    - Post stock ledger dispatch movements in the same business transaction.
+  delivery_confirmation_and_claim:
+    - Generate a random, single-use, expiring confirmation token; store only its hash.
+    - Send the confirmation request through WhatsApp and/or secure link.
+    - Public page exposes only minimum shipment details and the items to confirm.
+    - Record received quantities, condition, confirmer, timestamp and verification method.
+    - Register POD and scan/verify uploaded evidence.
+    - If discrepancy exists, open a logistics issue and/or claim; assign owner and resolution SLA.
+  tallyprime_sync:
+    - Admin requests a date-bounded or incremental sync.
+    - API queues a job; local Windows connector polls over outbound TLS.
+    - Connector communicates with local TallyPrime using its supported local interface.
+    - Connector returns structured data; server validates mappings and idempotently imports snapshots.
+    - Reconcile totals and expose sync freshness/errors to finance and executive dashboard.
+  agronomy_support:
+    - Link farmer/customer to farm/orchard and crop context.
+    - Capture plant age, variety, stage, symptoms, input history, irrigation and soil/water tests.
+    - Assign agronomist; add recommendation with products, dose, method, timing and source.
+    - Require technical review according to configured policy, especially for AI-generated advice.
+    - Schedule follow-up and record farmer outcome.
+
+x-gbo-ip-security-and-operations:
+  authorization:
+    - Enforce role-based access plus record/territory/facility scope on every request.
+    - Separate employee user tokens from machine connector credentials.
+    - Restrict Tally sync administration, price overrides, credit approvals and master-data changes.
+  data_protection:
+    - TLS for all network traffic; encrypt sensitive data and backups at rest.
+    - Keep WhatsApp BSP, OpenAI and Tally connector secrets in a server-side secrets manager.
+    - Never expose internal database IDs or other customers' shipment data through public confirmation links.
+    - Store confirmation token hashes only; expire and revoke tokens; rate-limit public endpoints.
+    - Use private object storage, short-lived signed upload/download URLs, malware scanning and file size/type allowlists.
+  consistency:
+    - Use database transactions for order confirmation, reservations, dispatch and stock ledger posting.
+    - Use an outbox pattern for WhatsApp notifications and other asynchronous side effects.
+    - Use idempotency keys for create/command endpoints that may be retried.
+    - Use optimistic concurrency (ETag/version) for mutable master and transaction records.
+    - Never edit posted stock movements; post reversal/correction movements.
+  observability:
+    - Return request_id in every response/error and include it in logs.
+    - Log actor, action, entity, timestamp and before/after summary for sensitive changes.
+    - Monitor Tally sync freshness, queue depth, failed notifications, delivery confirmation rate and backup/restore health.
+  api_conventions:
+    - JSON request/response bodies; UTF-8.
+    - UUID identifiers; timestamps in ISO-8601 UTC.
+    - Decimal quantities and money represented as strings with explicit units/currency.
+    - Default page size 25; maximum 100.
+    - Version API under /api/v1; breaking changes require a new version.
+    - Return 401 for unauthenticated, 403 for unauthorised, 404 for absent or non-visible, 409 for business conflict, 422 for validation, 429 for rate limit.
+
+x-gbo-ip-acceptance-tests:
+  - CRM: repeated identical lead submission with same Idempotency-Key creates only one lead.
+  - CRM: duplicate phone/email match is surfaced; conversion cannot create duplicate organisation without explicit resolution.
+  - Sales: quotation conversion creates exactly one order on retries.
+  - Sales: order cannot be confirmed if required approval or credit policy is not satisfied.
+  - Inventory: concurrent reservations cannot reserve more than available stock.
+  - Inventory: stock ledger is append-only and corrections use reversal movements.
+  - Dispatch: partial dispatch is allowed; cumulative dispatch cannot exceed order quantity.
+  - Dispatch: dispatch creation and stock movement posting succeed or fail atomically.
+  - Tracking: manual events retain event time, recorded time, actor and source.
+  - Confirmation: invalid, expired, revoked and reused tokens cannot submit a confirmation.
+  - Confirmation: public token cannot retrieve another shipment or customer account.
+  - Confirmation: received quantity and discrepancy data are retained per dispatch item.
+  - POD: file is private, scanned and linked to the correct shipment before being marked verified.
+  - Claims: shortage/damage claim retains evidence, owner, status history and resolution.
+  - Tally: connector works with one desktop installation and supports multiple Tally companies.
+  - Tally: cloud service cannot initiate inbound connections to the desktop Tally listener.
+  - Tally: repeated voucher sync is idempotent and reconciliation totals are reported.
+  - Agronomy: AI-generated recommendation is visibly labelled and review policy is enforced.
+  - Security: a user cannot read or mutate records outside their role and scope.
+  - Reliability: every critical command has an audit record and correlation/request ID.

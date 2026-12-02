@@ -1,0 +1,89 @@
+# LOCAL DEVELOPMENT ONLY. Runs the API in development mode with the dev sign-in.
+# Every published port is bound to 127.0.0.1 so nothing is reachable from the network.
+# Usage: cp .env.example .env  (set POSTGRES_PASSWORD), then `docker compose up --build`
+# and, once, `docker compose run --rm seed`.
+name: gbo-ip
+
+x-python-env: &python-env
+  GBO_ENV: ${GBO_ENV:-development}
+  GBO_AUTH_MODE: ${GBO_AUTH_MODE:-dev}
+  GBO_DATABASE_URL: postgresql+psycopg://gbo:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/gbo_ip
+  GBO_REDIS_URL: redis://redis:6379/0
+  GBO_OIDC_ISSUER: ${GBO_OIDC_ISSUER:-}
+  GBO_OIDC_AUDIENCE: ${GBO_OIDC_AUDIENCE:-}
+  GBO_LOG_LEVEL: ${GBO_LOG_LEVEL:-INFO}
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: gbo_ip
+      POSTGRES_USER: gbo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gbo -d gbo_ip"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-bookworm
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    environment: *python-env
+    command: ["alembic", "-c", "apps/api/alembic.ini", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  seed:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    environment: *python-env
+    command: ["python", "database/seed/dev_seed.py"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    profiles: [seed]
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    environment: *python-env
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    build: { context: ., dockerfile: infra/docker/worker.Dockerfile }
+    environment: *python-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  beat:
+    build: { context: ., dockerfile: infra/docker/worker.Dockerfile }
+    environment: *python-env
+    command: ["celery", "-A", "gbo_worker.celery_app", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        GBO_API_INTERNAL_URL: http://api:8000
+        NEXT_PUBLIC_GBO_AUTH_MODE: ${GBO_AUTH_MODE:-dev}
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

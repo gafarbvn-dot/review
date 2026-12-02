@@ -1,0 +1,51 @@
+# Changelog
+
+## Unreleased: phase 2, CRM vertical slice
+
+All CRM rules that depend on open GBO decisions D2–D5 are provisional defaults. See `docs/decisions/0005-crm-provisional-rules.md`.
+
+### Added
+- Migration `0004`:
+  - Document number sequences.
+  - Organisation, contact and lead fields with normalised match columns.
+  - Lead source codes.
+  - Activity timing and authorship.
+  - `crm.lead_duplicate_matches`.
+  - Nine CRM permissions with draft grants.
+  - Organisation types widened to the SQL + API union.
+- Customer accounts: create, search (name, code, phone, email, GSTIN, contact phone), edit with `If-Match`, owner, status. Contacts (one primary, language preference) and addresses (one default per type).
+- Lead capture with duplicate flagging:
+  - Exact matching on normalised phone, email, GSTIN and business name, against accounts, their contacts and open leads.
+  - Concurrent captures are serialised per match key.
+  - Never auto-merges.
+  - Numbers `LD/<FY>/<000001>` per Indian financial year.
+- Duplicate review (confirm or dismiss, with notes, audited). Confirming an open lead closes the new one as a duplicate; confirming an account links conversion to it.
+- Assignment rules:
+  - Assigned-records scope.
+  - Claim unassigned leads.
+  - Only lead-assigners give leads to others.
+  - Owners must be able to work leads.
+- Status flow with reasons for lost/junk.
+- Activity timeline with follow-ups, and a follow-up queue (due today / next 7 days, mine / everyone).
+- Lead conversion to a new account plus primary contact, or to an existing account. Re-checks for duplicate accounts first, reuses matching contacts and moves the timeline onto the account.
+- Customer 360 (first version): account, contacts, addresses, leads and activity. Sections for later phases are listed as not yet available.
+- Web: leads list with fast capture, lead detail (review, update, log activity, convert), follow-ups, customers list with direct create and duplicate override, and the customer 360 page.
+- Contract tests for the 13 CRM operations taken from the spec; 10 proposed CRM endpoints documented in `docs/api/openapi-changes.md`.
+- Docs: ADR 0005, CRM rows in the role-permission matrix.
+
+### Changed
+- Development seed adds `DEV-SALESMGR`. `DEV-SALES` is now limited to assigned records. An existing local database keeps the old company-wide grant for `DEV-SALES` because the seed only inserts; remove it or recreate the database.
+- `.stack` layouts constrain their column, so wide tables scroll inside their box on phones instead of widening the page.
+
+## Unreleased: phase 1, platform foundation
+
+### Added
+- Monorepo: uv workspace (`apps/api`, `apps/worker`) and Next.js web app (`apps/web`).
+- Migrations: `0001` applies GBO's v1 SQL unchanged after a SHA-256 check. `0002` adds the P0 corrections from the spec review: identity-provider link on employees, `row_version` + trigger-maintained `updated_at` on 39 mutable tables, idempotency-key and outbox tables, scoped role grants (company, territory, facility), append-only audit log and stock ledger, audit `event_id` and `deny` action, 101 foreign-key indexes. `0003` seeds 12 draft roles and 16 permissions.
+- Authentication: OIDC bearer tokens (JWKS, issuer, audience, MFA via `amr` for Super Admin and Finance) and a development header mode refused in staging and production. Unmapped, inactive and MFA-failed sign-ins are audited.
+- Authorisation: permission checks with record scopes; admin and audit permissions only count company-wide.
+- API: `/health`, `/ready` (database and migration head), `/me`, `/admin/audit-events`, and proposed admin endpoints for employees and role assignments (see `docs/api/openapi-changes.md`). Error envelope, request IDs, JSON logs, `Idempotency-Key` replay, `ETag`/`If-Match` concurrency.
+- Worker: transactional outbox relay with retries and dead-lettering; idempotency-key purge.
+- Web: app shell with permission-driven navigation, development sign-in, employees and roles page (create, grant, revoke with confirmation), audit log page, honest placeholders for unbuilt modules, dark mode and phone layout.
+- Docker Compose for local development (ports on 127.0.0.1), Dockerfiles, CI with dependency audits and image scanning.
+- Docs: spec review, four ADRs, draft role-permission matrix, proposed API additions.

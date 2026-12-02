@@ -1,0 +1,60 @@
+[project]
+name = "gbo-ip"
+version = "0.1.0"
+description = "GBO-IP monorepo root (uv workspace). Not a distributable package."
+requires-python = ">=3.12"
+dependencies = ["gbo-api", "gbo-worker"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "pgserver>=0.1.4",
+    "jsonschema>=4.23",
+    "pyyaml>=6.0",
+    "cryptography>=43",
+    "types-PyYAML",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api", "apps/worker"]
+
+[tool.uv.sources]
+gbo-api = { workspace = true }
+gbo-worker = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests", "apps/worker/tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = ["error::DeprecationWarning:gbo_api.*", "error::DeprecationWarning:gbo_worker.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["apps/web", "docs/specs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "SIM", "RUF"]
+ignore = ["S101", "B008", "E501"]  # line length is enforced by `ruff format`
+
+[tool.ruff.lint.isort]
+known-first-party = ["gbo_api", "gbo_worker", "conftest"]
+
+[tool.ruff.lint.per-file-ignores]
+"apps/*/tests/**" = ["S105", "S106", "S608"]
+"database/migrations/**" = ["S608"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["gbo_api", "gbo_worker"]
+mypy_path = ["apps/api", "apps/worker"]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["celery.*", "pgserver.*"]
+ignore_missing_imports = true
