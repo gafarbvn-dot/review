@@ -294,3 +294,33 @@ def test_roles_listing(client: TestClient, admin: uuid.UUID) -> None:
     auditor = next(r for r in body["items"] if r["code"] == "auditor")
     assert "audit.read" in auditor["permissions"]
     assert "admin.roles.assign" not in auditor["permissions"]
+
+
+def test_scope_targets_feed_scoped_grants(
+    client: TestClient, seed: Seeder, admin: uuid.UUID
+) -> None:
+    state = seed.territory("Test State")
+    district = seed.territory("Test District", parent=state, kind="district")
+    targets = client.get("/api/v1/admin/scope-targets", headers=ADMIN)
+    assert targets.status_code == 200
+    territories = {t["name"]: t for t in targets.json()["territories"]}
+    assert territories["Test District"]["parent_id"] == str(state)
+    assert territories["Test District"]["kind"] == "district"
+    assert {"departments", "facilities"} <= targets.json().keys()
+
+    employee_id = create_employee(client).json()["id"]  # type: ignore[attr-defined]
+    url = f"/api/v1/admin/employees/{employee_id}/role-assignments"
+    for scope in (
+        {"scope_type": "territory", "scope_id": str(district)},
+        {"scope_type": "assigned_records"},
+    ):
+        granted = client.post(
+            url,
+            json={"role_code": "sales_executive", **scope},
+            headers={**ADMIN, "Idempotency-Key": idem_key()},
+        )
+        assert granted.status_code == 201, granted.text
+    seed.employee("SALES", roles=("sales_executive",))
+    assert (
+        client.get("/api/v1/admin/scope-targets", headers=as_employee("SALES")).status_code == 403
+    )

@@ -50,6 +50,7 @@ PROPOSED_ADDITIONS = {
     ("patch", "/admin/employees/{}"),
     ("post", "/admin/employees/{}/role-assignments"),
     ("delete", "/admin/employees/{}/role-assignments/{}"),
+    ("get", "/admin/scope-targets"),
     # Phase 2 - CRM
     ("get", "/lead-sources"),
     ("get", "/territories"),

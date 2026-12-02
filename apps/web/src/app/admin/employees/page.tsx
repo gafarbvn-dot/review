@@ -12,6 +12,16 @@ import {
   type Role,
   type RoleAssignment,
 } from "@/lib/api";
+import {
+  EMPTY_TARGETS,
+  SCOPE_OPTIONS,
+  needsTarget,
+  scopeLabel,
+  targetPath,
+  targetsFor,
+  type ScopeTargets,
+  type ScopeType,
+} from "@/lib/scopes";
 import { useSession } from "@/lib/session";
 
 type LoadState =
@@ -25,6 +35,7 @@ export default function EmployeesPage() {
   const [applied, setApplied] = useState("");
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [roles, setRoles] = useState<Role[]>([]);
+  const [targets, setTargets] = useState<ScopeTargets>(EMPTY_TARGETS);
   const [notice, setNotice] = useState<string | null>(null);
   const canRead = can("admin.employees.read");
   const canManage = can("admin.employees.manage");
@@ -51,6 +62,13 @@ export default function EmployeesPage() {
   }, [load, canRead]);
 
   useEffect(() => {
+    if (!canRead) return;
+    api<ScopeTargets>("/admin/scope-targets")
+      .then(({ data }) => setTargets(data))
+      .catch(() => setTargets(EMPTY_TARGETS));
+  }, [canRead]);
+
+  useEffect(() => {
     if (!canAssign) return;
     api<{ items: Role[] }>("/admin/roles")
       .then(({ data }) => setRoles(data.items.filter((r) => r.is_active)))
@@ -70,7 +88,7 @@ export default function EmployeesPage() {
       <div className="page-header">
         <div>
           <h1>Employees &amp; roles</h1>
-          <p className="muted">Employee records, their sign-in link and company-wide role grants.</p>
+          <p className="muted">Employee records, their sign-in link, and role grants with the records each grant reaches.</p>
         </div>
       </div>
 
@@ -135,6 +153,7 @@ export default function EmployeesPage() {
                   <td>
                     <RoleList
                       employee={employee}
+                      targets={targets}
                       canRevoke={canAssign}
                       onRevoked={(a) => void afterChange(`Revoked ${a.role_name} from ${employee.full_name}.`, employee.id)}
                     />
@@ -144,6 +163,7 @@ export default function EmployeesPage() {
                       <GrantRole
                         employee={employee}
                         roles={roles}
+                        targets={targets}
                         onGranted={(a) => void afterChange(`Granted ${a.role_name} to ${employee.full_name}.`, employee.id)}
                       />
                     </td>
@@ -218,10 +238,12 @@ function CreateEmployee({ onCreated }: { onCreated: (e: Employee) => void }) {
 
 function RoleList({
   employee,
+  targets,
   canRevoke,
   onRevoked,
 }: {
   employee: Employee;
+  targets: ScopeTargets;
   canRevoke: boolean;
   onRevoked: (a: RoleAssignment) => void;
 }) {
@@ -254,7 +276,7 @@ function RoleList({
         {employee.role_assignments.map((a) => (
           <span key={a.id} className="badge">
             {a.role_name}
-            {a.scope_type !== "company" ? ` (${a.scope_type})` : ""}
+            {a.scope_type !== "company" ? ` (${scopeLabel(a.scope_type, a.scope_id, targets)})` : ""}
             {canRevoke ? (
               <button
                 type="button"
@@ -277,7 +299,8 @@ function RoleList({
           Revoke role?
         </h2>
         <p>
-          Remove <strong>{pending?.role_name}</strong> from {employee.full_name}. They lose its access on their next
+          Remove <strong>{pending?.role_name}</strong>
+          {pending && pending.scope_type !== "company" ? ` (${scopeLabel(pending.scope_type, pending.scope_id, targets)})` : ""} from {employee.full_name}. They lose its access on their next
           request. This is recorded in the audit log.
         </p>
         {error ? <ErrorNotice error={error} /> : null}
@@ -297,17 +320,30 @@ function RoleList({
 function GrantRole({
   employee,
   roles,
+  targets,
   onGranted,
 }: {
   employee: Employee;
   roles: Role[];
+  targets: ScopeTargets;
   onGranted: (a: RoleAssignment) => void;
 }) {
   const [roleCode, setRoleCode] = useState("");
+  const [scope, setScope] = useState<ScopeType>("company");
+  const [scopeId, setScopeId] = useState("");
   const [key, setKey] = useState(newIdempotencyKey);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
+  // A company-wide grant already covers every narrower scope of the same role.
   const held = new Set(employee.role_assignments.filter((a) => a.scope_type === "company").map((a) => a.role_code));
+  const allOfKind = targetsFor(scope, targets);
+  // Tree order: each territory directly after its parent ("State", then "State › District").
+  const choices = allOfKind
+    .filter((t) => t.is_active)
+    .map((t) => ({ ...t, path: targetPath(t, allOfKind) }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  const hint = SCOPE_OPTIONS.find((o) => o.value === scope)?.hint ?? "";
+  const ready = Boolean(roleCode) && (!needsTarget(scope) || Boolean(scopeId));
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -316,10 +352,12 @@ function GrantRole({
     try {
       const { data } = await api<RoleAssignment>(`/admin/employees/${employee.id}/role-assignments`, {
         method: "POST",
-        body: { role_code: roleCode, scope_type: "company" },
+        body: { role_code: roleCode, scope_type: scope, ...(needsTarget(scope) ? { scope_id: scopeId } : {}) },
         idempotencyKey: key,
       });
       setRoleCode("");
+      setScope("company");
+      setScopeId("");
       setKey(newIdempotencyKey());
       onGranted(data);
     } catch (err) {
@@ -332,8 +370,8 @@ function GrantRole({
   }
 
   return (
-    <form className="stack" onSubmit={submit}>
-      <div className="row">
+    <form className="stack-sm" onSubmit={submit} aria-label={`Grant a role to ${employee.full_name}`}>
+      <div className="row" style={{ gap: 8 }}>
         <label className="sr-only" htmlFor={`grant-${employee.id}`}>
           Role to grant
         </label>
@@ -347,11 +385,43 @@ function GrantRole({
               </option>
             ))}
         </select>
-        <button className="btn btn-secondary" type="submit" disabled={busy || !roleCode}>
+        <label className="sr-only" htmlFor={`scope-${employee.id}`}>
+          Scope
+        </label>
+        <select
+          id={`scope-${employee.id}`}
+          value={scope}
+          onChange={(e) => {
+            setScope(e.target.value as ScopeType);
+            setScopeId("");
+          }}
+        >
+          {SCOPE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {needsTarget(scope) ? (
+          <>
+            <label className="sr-only" htmlFor={`target-${employee.id}`}>
+              Which {scope}
+            </label>
+            <select id={`target-${employee.id}`} value={scopeId} onChange={(e) => setScopeId(e.target.value)}>
+              <option value="">{choices.length ? `Choose ${scope}…` : `No ${scope} set up yet`}</option>
+              {choices.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.path}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : null}
+        <button className="btn btn-secondary" type="submit" disabled={busy || !ready}>
           Grant
         </button>
       </div>
-      <span className="muted small">Company-wide. Territory/facility scopes: via API until phase 2 UI.</span>
+      <span className="muted small">{hint}</span>
       {error ? <ErrorNotice error={error} /> : null}
     </form>
   );

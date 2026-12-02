@@ -79,6 +79,15 @@ ACTIVITY_SUBJECTS = {
     "task": "Task",
 }
 _AUDITED = (
+    "contact_name",
+    "phone",
+    "email",
+    "organisation_name",
+    "organisation_type",
+    "gstin",
+    "source_detail",
+    "campaign",
+    "crop_interest",
     "status",
     "assigned_to",
     "priority",
@@ -473,6 +482,11 @@ def update_lead(
             lead.lost_reason = None
         lead.status = data.status
 
+    keys_before = lead_keys(lead)
+    _apply_contact_details(lead, data, fields)
+    if lead_keys(lead) != keys_before and lead.status not in CLOSED_LEAD_STATUSES:
+        _rematch(session, principal, lead)
+
     if "territory_id" in fields:
         if data.territory_id is not None:
             require_territory(session, data.territory_id)
@@ -499,6 +513,68 @@ def update_lead(
             new=new,
         )
     return lead
+
+
+def _apply_contact_details(lead: Lead, data: LeadPatch, fields: set[str]) -> None:
+    if "name" in fields and data.name is not None:
+        lead.contact_name = data.name
+    if "phone" in fields:
+        lead.phone = data.phone
+        lead.phone_normalised = normalise.phone(data.phone)
+    if "email" in fields:
+        lead.email = str(data.email) if data.email else None
+        lead.email_normalised = normalise.email(lead.email)
+    if "organisation_name" in fields:
+        lead.organisation_name = data.organisation_name
+        lead.organisation_name_normalised = normalise.organisation_name(data.organisation_name)
+    if "organisation_type" in fields:
+        lead.organisation_type = data.organisation_type
+    if "gstin" in fields:
+        lead.gstin = normalise.gstin(data.gstin)
+    if "source_detail" in fields:
+        lead.source_detail = data.source_detail
+    if "campaign" in fields:
+        lead.campaign = data.campaign
+    if "crop_interest" in fields and data.crop_interest is not None:
+        lead.crop_interest = data.crop_interest
+    if not lead.phone and not lead.email:
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "Keep a phone number or an email address so duplicates can be found.",
+            details={"field": "phone"},
+        )
+
+
+def _rematch(session: Session, principal: Principal, lead: Lead) -> None:
+    """Match keys changed: drop pending matches that no longer apply, record new ones."""
+    keys = lead_keys(lead)
+    lock_keys(session, keys)
+    candidates = find_organisation_matches(session, keys) + find_lead_matches(
+        session, keys, exclude_lead_id=lead.id
+    )
+    current = {(c.organisation_id, c.lead_id) for c in candidates}
+    now = datetime.now(UTC)
+    for match in lead.matches:
+        if (
+            match.status == "pending"
+            and (
+                match.matched_organisation_id,
+                match.matched_lead_id,
+            )
+            not in current
+        ):
+            match.status = "dismissed"
+            match.resolved_by = principal.employee_id
+            match.resolved_at = now
+            match.resolution_note = "No longer matches after the lead's details were corrected."
+    _record_matches(session, lead, candidates)
+    if any(m.status == "pending" for m in lead.matches):
+        lead.duplicate_status = "possible_duplicate"
+    elif lead.matches:
+        lead.duplicate_status = "reviewed"
+    else:
+        lead.duplicate_status = "new_record"
 
 
 # --- activities --------------------------------------------------------------------------

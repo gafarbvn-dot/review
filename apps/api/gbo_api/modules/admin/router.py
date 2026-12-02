@@ -18,6 +18,7 @@ from gbo_api.modules.admin.schemas import (
     RoleAssignmentOut,
     RoleList,
     RoleOut,
+    ScopeTargets,
 )
 from gbo_api.modules.identity.dependencies import require_permission
 from gbo_api.modules.identity.principal import Principal
@@ -42,6 +43,15 @@ AssignRoles = Annotated[
 _IDEMPOTENT: dict[int | str, dict[str, Any]] = {
     409: {"description": "Conflict or Idempotency-Key reused for a different request."}
 }
+
+
+@router.get(
+    "/scope-targets",
+    response_model=ScopeTargets,
+    summary="Departments, territories and facilities a role grant can be limited to",
+)
+def list_scope_targets(session: DbSession, _: ReadEmployees) -> ScopeTargets:
+    return service.scope_targets(session)
 
 
 @router.get("/roles", response_model=RoleList, summary="List roles and their permissions")

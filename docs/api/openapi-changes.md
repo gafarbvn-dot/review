@@ -14,7 +14,8 @@ All endpoints sit under `/api/v1`, return the spec's error envelope (`code`, `me
 | POST | `/admin/employees` | `admin.employees.manage` | Requires `Idempotency-Key`. Optional `idp_issuer` + `idp_subject` link the record to the identity provider. 409 `DUPLICATE_EMPLOYEE`. |
 | GET | `/admin/employees/{employee_id}` | `admin.employees.read` | Returns an `ETag` carrying `row_version`. |
 | PATCH | `/admin/employees/{employee_id}` | `admin.employees.manage` | Requires `If-Match`; 412 on a stale version. 409 `SELF_DEACTIVATION` (nobody can deactivate themselves). |
-| POST | `/admin/employees/{employee_id}/role-assignments` | `admin.roles.assign` | Body `role_code`, `scope_type` (`company`, `territory`, `facility`), `scope_id`. Requires `Idempotency-Key`. 403 `PRIVILEGE_ESCALATION` when a non-Super-Admin grants `super_admin`; 409 `DUPLICATE_GRANT`. |
+| POST | `/admin/employees/{employee_id}/role-assignments` | `admin.roles.assign` | Body `role_code`, `scope_type` (`company`, `assigned_records`, `territory`, `department`, `facility`), `scope_id` (required for territory, department and facility). Requires `Idempotency-Key`. 403 `PRIVILEGE_ESCALATION` when a non-Super-Admin grants `super_admin`; 409 `DUPLICATE_GRANT`. |
+| GET | `/admin/scope-targets` | `admin.employees.read` | Departments, territories (with `parent_id` and type) and facilities that a role grant can be limited to. Feeds the scope picker and labels existing grants. |
 | DELETE | `/admin/employees/{employee_id}/role-assignments/{assignment_id}` | `admin.roles.assign` | 204. 409 `LAST_SUPER_ADMIN` when revoking the last active company-wide Super Admin; 403 `PRIVILEGE_ESCALATION` when a non-Super-Admin revokes `super_admin`. |
 
 Administration and audit permissions only count when held company-wide.
@@ -47,6 +48,7 @@ Every write and every denied sign-in (unmapped identity, inactive employee, miss
 - **Null fields are omitted.** The spec's schemas don't declare fields as nullable, so CRM responses leave out fields that have no value instead of sending `null`.
 - **`version` is added** to `Organisation`, `Contact` and `Lead`. It is the value the `ETag` carries, so clients can send `If-Match` without a separate GET.
 - **Added lead fields:** `contact_name` is exposed as `name`. Also added are `organisation_name`, `organisation_type`, `gstin`, `campaign`, `crop_interest`, `priority`, `next_follow_up_at`, `notes`, `lost_reason`, `duplicate_check`, `matched_organisation_id` and `owner` (id plus name). Lead status gains `assigned`.
+- **`PATCH /leads/{id}` also corrects contact details** (`name`, `phone`, `email`, `organisation_name`, `organisation_type`, `gstin`, `source_detail`, `campaign`, `crop_interest`) until the lead is converted. A phone or email must remain. Changing phone, email, GSTIN or business name re-runs duplicate matching on an open lead: pending matches that no longer apply are dismissed with a note, and new ones are recorded for review.
 - **Lead list filters** go beyond the spec: `status` can repeat, plus `owner_id`, `unassigned`, `source`, `territory_id`, `due_before` (follow-up queue, ordered by due time) and `duplicate_check`.
 - **`duplicate_check` is never `matched_existing`.** Matches are only flagged (`possible_duplicate`) and reviewed by a person; nothing is merged automatically (ADR 0005).
 - **`POST /organisations?acknowledge_duplicates=true`.** Without it, a possible duplicate returns 409 `POSSIBLE_DUPLICATE` with `details.possible_matches`. With it, the account is created and the override is audited.

@@ -288,6 +288,17 @@ class LeadCreate(_Strict):
 
 
 class LeadPatch(_Strict):
+    # Contact details: fixable until the lead is converted. Changing a match key
+    # (phone, email, GSTIN, business name) re-runs duplicate matching.
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    phone: str | None = Phone
+    email: EmailStr | None = None
+    organisation_name: str | None = Field(default=None, max_length=200)
+    organisation_type: OrganisationType | None = None
+    gstin: GstinStr | None = None
+    source_detail: str | None = Field(default=None, max_length=200)
+    campaign: str | None = Field(default=None, max_length=120)
+    crop_interest: list[str] | None = Field(default=None, max_length=20)
     status: LeadPatchStatus | None = None
     owner_id: uuid.UUID | None = None
     priority: Priority | None = None
@@ -299,9 +310,11 @@ class LeadPatch(_Strict):
     @model_validator(mode="after")
     def _validate(self) -> LeadPatch:
         _require_fields(self)
-        for name in ("status", "priority"):
+        for name in ("status", "priority", "name", "crop_interest"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null.")
+        if self.crop_interest is not None:
+            self.crop_interest = [c.strip() for c in self.crop_interest if c.strip()]
         return self
 
 

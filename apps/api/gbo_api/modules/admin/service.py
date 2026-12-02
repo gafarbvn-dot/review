@@ -16,6 +16,8 @@ from gbo_api.modules.admin.schemas import (
     EmployeePatch,
     RoleAssignmentCreate,
     RoleAssignmentOut,
+    ScopeTarget,
+    ScopeTargets,
 )
 from gbo_api.modules.audit import service as audit
 from gbo_api.modules.identity.models import Employee, EmployeeRole, Role
@@ -362,3 +364,21 @@ def list_roles(session: Session) -> list[Role]:
             select(Role).options(selectinload(Role.permissions)).order_by(Role.name)
         ).all()
     )
+
+
+_SCOPE_TARGET_QUERIES = {
+    "departments": "SELECT id, name, NULL AS kind, NULL::uuid AS parent_id, is_active "
+    "FROM core.departments ORDER BY name",
+    "territories": "SELECT id, name, territory_type AS kind, parent_id, is_active "
+    "FROM core.territories ORDER BY name",
+    "facilities": "SELECT id, facility_name AS name, facility_type AS kind, NULL::uuid AS parent_id, "
+    "is_active FROM inventory.facilities ORDER BY facility_name",
+}
+
+
+def scope_targets(session: Session) -> ScopeTargets:
+    found: dict[str, list[ScopeTarget]] = {}
+    for key, sql in _SCOPE_TARGET_QUERIES.items():
+        rows = session.execute(text(sql)).mappings()
+        found[key] = [ScopeTarget(**row) for row in rows]
+    return ScopeTargets(**found)

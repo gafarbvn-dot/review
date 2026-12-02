@@ -145,6 +145,9 @@ export default function LeadDetailPage() {
               <dt>Captured</dt>
               <dd>{formatDateTime(lead.created_at)}</dd>
             </dl>
+            {can("crm.leads.manage") && !closed ? (
+              <EditDetails key={lead.version} lead={lead} onSaved={changed} />
+            ) : null}
           </section>
 
           <section className="card" aria-labelledby="timeline-h">
@@ -285,6 +288,137 @@ function DuplicateReview({
       ) : null}
       {error ? <ErrorNotice error={error} /> : null}
     </section>
+  );
+}
+
+const DETAIL_FIELDS = ["name", "phone", "email", "organisation_name", "organisation_type", "gstin", "campaign"] as const;
+type DetailField = (typeof DETAIL_FIELDS)[number];
+
+/** Correct typos in the captured details. Changing phone, email, GSTIN or business name re-runs duplicate matching. */
+function EditDetails({ lead, onSaved }: { lead: LeadDetail; onSaved: (message: string) => void }) {
+  const initial: Record<DetailField, string> = {
+    name: lead.name ?? "",
+    phone: lead.phone ?? "",
+    email: lead.email ?? "",
+    organisation_name: lead.organisation_name ?? "",
+    organisation_type: lead.organisation_type ?? "",
+    gstin: lead.gstin ?? "",
+    campaign: lead.campaign ?? "",
+  };
+  const initialCrops = lead.crop_interest.join(", ");
+  const [form, setForm] = useState(initial);
+  const [crops, setCrops] = useState(initialCrops);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (field: DetailField) => (e: { target: { value: string } }) => setForm({ ...form, [field]: e.target.value });
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const body: Record<string, unknown> = {};
+    for (const field of DETAIL_FIELDS) {
+      const value = form[field].trim();
+      if (value !== initial[field]) body[field] = value === "" ? null : value;
+    }
+    if (crops.trim() !== initialCrops) {
+      body.crop_interest = crops
+        .split(",")
+        .map((c) => c.trim())
+        .filter(Boolean);
+    }
+    if (!Object.keys(body).length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { data } = await api<LeadDetail>(`/leads/${lead.id}`, { method: "PATCH", body, ifMatch: etagOf(lead) });
+      const flagged = data.duplicate_check === "possible_duplicate" && lead.duplicate_check !== "possible_duplicate";
+      const cleared = lead.duplicate_check === "possible_duplicate" && data.duplicate_check !== "possible_duplicate";
+      onSaved(
+        flagged
+          ? "Details corrected. The new details match an existing record, so the lead needs duplicate review."
+          : cleared
+            ? "Details corrected. The earlier possible duplicates no longer match and were cleared."
+            : "Details corrected.",
+      );
+    } catch (err) {
+      if (err instanceof ApiError) setError(err);
+      else throw err;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details style={{ marginTop: 12 }}>
+      <summary style={{ cursor: "pointer" }} className="small">
+        Correct details
+      </summary>
+      <form className="stack" style={{ marginTop: 8 }} onSubmit={submit} aria-label="Correct lead details">
+        <div className="row">
+          <label style={{ flex: "2 1 200px" }}>
+            Contact name
+            <input required maxLength={200} value={form.name} onChange={set("name")} />
+          </label>
+          <label style={{ flex: "1 1 160px" }}>
+            Phone
+            <input type="tel" inputMode="tel" maxLength={30} value={form.phone} onChange={set("phone")} />
+          </label>
+          <label style={{ flex: "1 1 200px" }}>
+            Email
+            <input type="email" value={form.email} onChange={set("email")} />
+          </label>
+        </div>
+        <div className="row">
+          <label style={{ flex: "2 1 200px" }}>
+            Business name
+            <input maxLength={200} value={form.organisation_name} onChange={set("organisation_name")} />
+          </label>
+          <label style={{ flex: "1 1 160px" }}>
+            Customer type
+            <select value={form.organisation_type} onChange={set("organisation_type")}>
+              <option value="">Not known</option>
+              {ORGANISATION_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ flex: "1 1 170px" }}>
+            GSTIN
+            <input maxLength={15} value={form.gstin} onChange={set("gstin")} />
+          </label>
+        </div>
+        <div className="row">
+          <label style={{ flex: "2 1 220px" }}>
+            Crop interest <span className="muted small">(comma-separated)</span>
+            <input value={crops} onChange={(e) => setCrops(e.target.value)} />
+          </label>
+          <label style={{ flex: "1 1 160px" }}>
+            Campaign
+            <input maxLength={120} value={form.campaign} onChange={set("campaign")} />
+          </label>
+        </div>
+        {error ? (
+          error.status === 412 ? (
+            <p className="notice notice-warn" role="alert">
+              Someone else changed this lead. Reload the page and try again.
+            </p>
+          ) : (
+            <ErrorNotice error={error} />
+          )
+        ) : null}
+        <div className="row" style={{ alignItems: "center" }}>
+          <button
+            className="btn btn-secondary"
+            type="submit"
+            disabled={busy || !form.name.trim() || !(form.phone.trim() || form.email.trim())}
+          >
+            {busy ? "Saving…" : "Save corrections"}
+          </button>
+          <span className="muted small">Changing phone, email, GSTIN or business name re-checks for duplicates.</span>
+        </div>
+      </form>
+    </details>
   );
 }
 

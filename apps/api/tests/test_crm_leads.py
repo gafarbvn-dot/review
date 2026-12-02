@@ -468,3 +468,53 @@ def test_convert_request_must_choose_one_route(
         ).status_code
         == 422
     )
+
+
+# --- correcting contact details ----------------------------------------------------------
+def test_correcting_a_phone_rematches_duplicates(
+    client: TestClient, seed: Seeder, people: dict[str, uuid.UUID]
+) -> None:
+    first = capture(client, MGR).json()["lead"]
+    typo = capture(client, MGR, name="Test Farmer Typo").json()
+    assert typo["duplicate_check"] == "possible_duplicate"
+    lead_id = typo["lead"]["id"]
+
+    # The phone was mistyped: the match with the first lead no longer applies.
+    fixed = patch_lead(client, MGR, lead_id, phone="+91 90000 00009", name="Test Farmer Two")
+    assert fixed.status_code == 200, fixed.text
+    body = fixed.json()
+    assert body["name"] == "Test Farmer Two" and body["phone"] == "+91 90000 00009"
+    assert body["duplicate_check"] == "reviewed"
+    [old] = body["possible_matches"]
+    assert old["lead_id"] == first["id"] and old["status"] == "dismissed"
+    assert "corrected" in old["resolution_note"]
+
+    # A correction that now matches another open lead is flagged again.
+    other = capture(client, MGR, name="Test Farmer Three", phone="9000000003").json()["lead"]
+    again = patch_lead(client, MGR, lead_id, phone="9000000003").json()
+    assert again["duplicate_check"] == "possible_duplicate"
+    pending = [m for m in again["possible_matches"] if m["status"] == "pending"]
+    assert [m["lead_id"] for m in pending] == [other["id"]]
+    changes = seed.audit_rows(table_name="leads", action="update")
+    assert any((row.new_values or {}).get("phone") == "9000000003" for row in changes)
+
+
+def test_contact_detail_rules(client: TestClient, people: dict[str, uuid.UUID]) -> None:
+    lead = capture(client, EXEC1, email="farmer.one@example.com").json()["lead"]
+    # The owner can fix their own lead; GSTIN and email are normalised.
+    ok = patch_lead(
+        client,
+        EXEC1,
+        lead["id"],
+        organisation_name="Test Agro Farm",
+        gstin="24aaact9999c1z5",
+        crop_interest=["cotton", " "],
+        phone=None,
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["gstin"] == "24AAACT9999C1Z5" and ok.json()["crop_interest"] == ["cotton"]
+    assert "phone" not in ok.json()
+    # Removing the last way to reach them, or blanking the name, is refused.
+    assert patch_lead(client, EXEC1, lead["id"], email=None).status_code == 422
+    assert patch_lead(client, EXEC1, lead["id"], name=None).status_code == 422
+    assert patch_lead(client, EXEC1, lead["id"], gstin="BAD").status_code == 422

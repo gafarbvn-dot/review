@@ -13,3 +13,4 @@ apps/web/next-env.d.ts
 *.log
 .DS_Store
 coverage/
+*.tsbuildinfo

@@ -117,3 +117,19 @@ class RoleOut(BaseModel):
 
 class RoleList(BaseModel):
     items: list[RoleOut]
+
+
+class ScopeTarget(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str | None
+    parent_id: uuid.UUID | None
+    is_active: bool
+
+
+class ScopeTargets(BaseModel):
+    """Records a role grant can be limited to, for the admin scope picker."""
+
+    departments: list[ScopeTarget]
+    territories: list[ScopeTarget]
+    facilities: list[ScopeTarget]

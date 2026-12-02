@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: pre-pilot fixes
+
+### Added
+- Lead contact details can be corrected after capture ("Correct details" on the lead page; `PATCH /leads/{id}` accepts name, phone, email, business name and type, GSTIN, campaign and crop interest). Changing a match key re-runs duplicate matching: stale pending matches are dismissed with a recorded reason and new matches go to review. Not allowed once converted.
+- Scope picker on the employees screen. Grants can be company-wide, own records only, or limited to a territory (shown as a path, e.g. "State › District"), facility or department. Existing grants and the revoke dialog name their scope. New endpoint `GET /admin/scope-targets`.
+
+### Verified
+- Every CI step except the Docker image build and image scan was run locally: backend lint, format, type check, 126 tests and `pip-audit` (no known vulnerabilities); web clean `npm ci`, lint, type check, 22 tests, production build and `npm audit` (0 vulnerabilities).
+- Docker is not installed on the development Mac, so the images were rehearsed without it. The API image's production-only install migrated a fresh database to head, seeded it and served `/ready` and authorised requests. The worker install loads both Celery tasks. The web standalone server serves pages. `docker build` and the Trivy scan still need to run on a machine with Docker or in GitHub Actions.
+
 ## Unreleased: phase 2, CRM vertical slice
 
 All CRM rules that depend on open GBO decisions D2–D5 are provisional defaults. See `docs/decisions/0005-crm-provisional-rules.md`.
