@@ -76,6 +76,12 @@ IMPLEMENTED_FROM_SPEC = {
     ("get", "/manufacturing/production-orders"),
     ("post", "/manufacturing/production-orders"),
     ("post", "/manufacturing/production-orders/{}/complete"),
+    # Phase 6b
+    ("get", "/agronomy/farms"),
+    ("post", "/agronomy/farms"),
+    ("get", "/agronomy/cases"),
+    ("post", "/agronomy/cases"),
+    ("post", "/agronomy/cases/{}/recommendations"),
     # Phase 5
     ("get", "/tally/sync-runs"),
     ("post", "/tally/sync-runs"),
@@ -98,6 +104,17 @@ PROPOSED_ADDITIONS = {
     ("get", "/batches/{}/qc-tests"),
     ("post", "/batches/{}/qc-tests"),
     ("get", "/batches/{}/genealogy"),
+    # Phase 6b
+    ("get", "/agronomy/farms/{}"),
+    ("patch", "/agronomy/farms/{}"),
+    ("get", "/agronomy/cases/{}"),
+    ("patch", "/agronomy/cases/{}"),
+    ("get", "/agronomy/recommendations"),
+    ("get", "/agronomy/recommendations/{}"),
+    ("patch", "/agronomy/recommendations/{}"),
+    ("post", "/agronomy/recommendations/{}/approve"),
+    ("post", "/agronomy/recommendations/{}/reject"),
+    ("post", "/agronomy/recommendations/{}/outcome"),
     # Phase 5
     ("post", "/tally/connector/jobs/{}/batches"),
     ("get", "/tally/connectors"),

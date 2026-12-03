@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: phase 6b, agronomy farms, cases and reviewed recommendations
+
+Farms, farmer cases and recommendations that always need a second person's review, on provisional rules (ADR 0011, spec-review D14 default).
+
+### Added
+- Migration `0010`: crop context, `attributes` (jsonb), symptoms and author on farms and cases; recommendation items, safety notes, sources, `ai_generated`, review and outcome fields, with `row_version`, `updated_at` trigger and database checks (author cannot review, rejection needs a reason, outcome only after approval); five `agronomy.*` permissions with draft grants. No new tables.
+- API: farms (register, edit); cases (open, edit, assign, status moves, numbered `AG/…`); recommendations (author server-derived, always `pending_review`, author edits while pending); approve and reject by a different reviewer with `If-Match`; follow-up queue and outcomes.
+- Web: Agronomy Support module with Farmer cases, Review queue and Farms.
+- Docs: ADR 0011, role matrix rows and question 13, OpenAPI changes.
+
+### Not yet
+- Customer messaging (none exists), photo and test-file links, retention and consent for farmer data, configured per-crop field sets, AI generation.
+
 ## Unreleased: phase 6a, manufacturing and quality control
 
 BOMs, production orders, QC tests and batch genealogy, on provisional rules (ADR 0010). Agronomy farms, cases and reviewed recommendations (phase 6b) wait for D14.

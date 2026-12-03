@@ -92,6 +92,11 @@ Rows are permissions, columns are roles. ✓ = granted.
 | `manufacturing.boms.approve` — Approve BOMs written by someone else (company-wide only) | ✓ |   |   |   |   |   |   |   |   | ✓ |   |   |
 | `manufacturing.production.manage` — Plan, release, issue materials to, complete and cancel production orders | ✓ |   |   |   |   |   | ✓ |   |   |   |   |   |
 | `manufacturing.qc.record` — Record QC test results on batches | ✓ |   |   |   |   |   | ✓ |   |   | ✓ |   |   |
+| `agronomy.read` — View farms, farmer cases and recommendations | ✓ | ✓ |   |   |   |   |   |   | ✓ | ✓ |   | ✓ |
+| `agronomy.farms.manage` — Register and edit farms (company-wide only) | ✓ |   |   |   |   |   |   |   | ✓ |   |   |   |
+| `agronomy.cases.manage` — Open and edit farmer cases; record follow-up and outcomes (company-wide only) | ✓ |   |   |   |   |   |   |   | ✓ |   |   |   |
+| `agronomy.recommendations.write` — Write and edit pending recommendations (company-wide only) | ✓ |   |   |   |   |   |   |   | ✓ |   |   |   |
+| `agronomy.recommendations.review` — Approve or reject recommendations written by someone else (company-wide only) | ✓ |   |   |   |   |   |   |   |   | ✓ |   |   |
 
 ## Questions for GBO
 
@@ -107,3 +112,4 @@ Rows are permissions, columns are roles. ✓ = granted.
 10. Shipment, POD and claim grants (phase 4b, ADR 0008): `dispatch_logistics` registers shipments, records tracking, sends WhatsApp updates and confirmation links, uploads POD and raises claims; `warehouse_operator` uploads POD; `sales_manager` sends customer messages, verifies POD and raises and decides claims; `finance` verifies POD and decides claims; `export_manager` raises claims. Nobody verifies a POD they uploaded or decides a claim they raised. Should claim decisions above an amount need `finance` specifically? Should `sales_executive` be able to send customer messages for their own orders?
 11. Tally grants (phase 5, ADR 0009): `finance` requests syncs, maps Tally ledgers to customers and resolves sync errors; `executive` and `auditor` read; only `super_admin` registers connectors and handles their credentials. All four are company-wide only. Should sales roles see their own customers' outstanding bills from Tally? Should anyone besides `super_admin` manage the connector?
 12. Manufacturing grants (phase 6a, ADR 0010): `production_manager` writes BOMs, runs production orders and records QC tests; `technical_reviewer` approves BOMs and records QC tests; `super_admin` does all. A BOM is never approved by its author, and a production batch cannot be released by the person who completed its order. Release itself still uses `inventory.batches.quality` (held by `production_manager`). Should QC sit with a separate role? Should `technical_reviewer` approve BOMs, or someone else? Should `warehouse_operator` issue materials?
+13. Agronomy grants (phase 6b, ADR 0011, D14 default): `agronomist` registers farms, opens and edits cases, writes recommendations and records outcomes; `technical_reviewer` approves or rejects them; `executive` and `auditor` read; `super_admin` does all. A recommendation is always pending until a different person approves it, even for `super_admin`. Who should be allowed to approve, and for which crops? Should `sales_executive` or `export_manager` see cases for their customers? Should `agronomist` see only their own assigned cases?

@@ -121,7 +121,19 @@ export const NAV_ITEMS: readonly NavItem[] = [
       { label: "Dispatch check", href: "/finance/dispatch-check", permission: "tally.read" },
     ],
   },
-  { key: "agronomy", label: "Agronomy Support", href: "/m/agronomy", permission: "agronomy.view", phase: 6, built: false },
+  {
+    key: "agronomy",
+    label: "Agronomy Support",
+    href: "/agronomy/cases",
+    permission: "agronomy.view",
+    phase: 6,
+    built: true,
+    children: [
+      { label: "Farmer cases", href: "/agronomy/cases", permission: "agronomy.read" },
+      { label: "Review queue", href: "/agronomy/review", permission: "agronomy.read" },
+      { label: "Farms", href: "/agronomy/farms", permission: "agronomy.read" },
+    ],
+  },
   { key: "reports", label: "Reports", href: "/m/reports", permission: "reports.view", phase: 7, built: false },
   {
     key: "admin",

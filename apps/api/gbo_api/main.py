@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from gbo_api.config import AuthMode, Environment, Settings
 from gbo_api.modules.admin.router import router as admin_router
+from gbo_api.modules.agronomy.router import router as agronomy_router
 from gbo_api.modules.audit.router import router as audit_router
 from gbo_api.modules.crm.router import router as crm_router
 from gbo_api.modules.files.router import router as files_router
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inventory_router,
         logistics_router,
         manufacturing_router,
+        agronomy_router,
         delivery_router,
         files_router,
         tally_router,

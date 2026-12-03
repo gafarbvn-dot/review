@@ -260,7 +260,7 @@ The safe core only. Parsing, snapshots and reconciliation are provisional until 
 
 ## Phase 6a: manufacturing and quality control
 
-BOMs, production orders and QC tests. Agronomy (phase 6b) waits for D14. See `docs/decisions/0010-manufacturing-qc-provisional-rules.md`.
+BOMs, production orders and QC tests. Agronomy follows in phase 6b below. See `docs/decisions/0010-manufacturing-qc-provisional-rules.md`.
 
 ### Implemented from the spec
 
@@ -292,7 +292,40 @@ BOMs, production orders and QC tests. Agronomy (phase 6b) waits for D14. See `do
 
 - **`POST /batches/{id}/quality`** (phase 4a) now returns 409 `QC_REQUIRED`, `QC_FAILED` or `SELF_RELEASE` when releasing a batch that came from a production order.
 - **Quantities** are per variant in the sales unit, so `ProductionOrder` carries `variant_id`/`sku` where the spec has `product_id`.
-- **Not built:** BOM-level QC specifications (limits are entered per test), by-products and scrap, partial completion, and agronomy endpoints (phase 6b).
+- **Not built:** BOM-level QC specifications (limits are entered per test), by-products and scrap, partial completion.
+
+## Phase 6b: agronomy farms, cases and reviewed recommendations
+
+Farms, cases and recommendations with a review gate (spec-review 4.9, S4, D14 default). See `docs/decisions/0011-agronomy-review-provisional-rules.md`.
+
+### Implemented from the spec
+
+`GET`/`POST /agronomy/farms`, `GET`/`POST /agronomy/cases` and `POST /agronomy/cases/{caseId}/recommendations`.
+
+- **`Farm`** adds `primary_crop`, `variety`, `irrigation_source`, `location_text`, `area`/`area_uom`, `attributes`, `organisation_name`, `version`. `GET /agronomy/farms` takes `q`, `crop`, `organisation_id`.
+- **`AgronomyCaseCreate`** keeps `crop`, `variety`, `plant_age_years`, `growth_stage`, `problem_summary`, `symptoms`, `assigned_to`, and adds `severity`. **`paclobutrazol_history` and `pump_capacity_litres` are not fields**: crop-specific facts go in `attributes` (flat object, `snake_case` names, text/number/boolean/text-list values, at most 30). `photo_file_ids` is not built. Case `status` follows the database: `open`, `assigned`, `investigating`, `recommendation_given`, `follow_up`, `resolved`, `closed` (the spec's `assessing` and `recommendation_pending` are replaced). The response adds `case_number` (`AG/2026-27/000001`), `recommendation_count`, `pending_review_count`, `version`.
+- **`RecommendationCreate`** has no `author_id` and no `review_status`: sending either is 422, and the server sets the author from the signed-in person and `review_status` to `pending_review`. `products[]` becomes `items[{product_id?, product_name?, dose?, application_method?, timing?}]` where `dose` is free text, not a `Quantity`, because GBO has not defined agronomy units. `ai_generated`, `safety_notes`, `source_references` and `follow_up_date` are kept. `review_status` values are `pending_review`, `approved`, `rejected` (`not_required` is not offered).
+- `POST` calls accept an optional `Idempotency-Key`. Writes need company-wide grants.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/agronomy/farms/{id}` | `agronomy.read` | `ETag`. |
+| PATCH | `/agronomy/farms/{id}` | `agronomy.farms.manage` | `If-Match`. |
+| GET | `/agronomy/cases/{id}` | `agronomy.read` | With recommendations; `ETag`. |
+| PATCH | `/agronomy/cases/{id}` | `agronomy.cases.manage` | `If-Match`. Edit, assign (`assigned_to`) or move `status` to `investigating`, `follow_up`, `resolved`, `closed`. 409 `INVALID_TRANSITION`, `CASE_CLOSED`. |
+| GET | `/agronomy/recommendations` | `agronomy.read` | Query `review_status` (repeatable), `case_id`, `follow_up_by` (approved, no outcome yet, due by that date). |
+| GET | `/agronomy/recommendations/{id}` | `agronomy.read` | `ETag`. |
+| PATCH | `/agronomy/recommendations/{id}` | `agronomy.recommendations.write` | `If-Match`. Author only, while pending (409 `NOT_AUTHOR`, `INVALID_STATUS`). |
+| POST | `/agronomy/recommendations/{id}/approve` | `agronomy.recommendations.review` | `If-Match`. Body `{note?}`. 409 `SELF_REVIEW` for the author, `INVALID_STATUS` if already decided. |
+| POST | `/agronomy/recommendations/{id}/reject` | `agronomy.recommendations.review` | `If-Match`. Body `{reason}`. Same conflicts. |
+| POST | `/agronomy/recommendations/{id}/outcome` | `agronomy.cases.manage` | `If-Match`. Body `{outcome, notes?, follow_up_date?}`. Approved only (409 `NOT_APPROVED`). |
+
+### Differences from the spec, for GBO to accept or change
+
+- Adding a recommendation on a resolved or closed case is 409 `CASE_CLOSED`.
+- **Not built:** photo and test-file links, retention and consent fields for farmer data (S10), configured per-crop field sets, customer messaging, AI generation.
 
 ## Not included yet
 
