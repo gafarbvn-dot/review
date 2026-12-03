@@ -31,6 +31,8 @@ DEV_EMPLOYEES = (
     ("DEV-PRODMGR", "Dev Production Manager (fictional)", "production_manager", "company"),
     # Manufacturing (phase 6a): approves BOMs and records QC tests; releases are by DEV-ADMIN.
     ("DEV-TECH", "Dev Technical Reviewer (fictional)", "technical_reviewer", "company"),
+    # Agronomy (phase 6b): writes recommendations; DEV-TECH reviews them (never the author).
+    ("DEV-AGRO", "Dev Agronomist (fictional)", "agronomist", "company"),
 )
 
 # Fictional catalogue so quotations can be tried locally. Not GBO products or prices;

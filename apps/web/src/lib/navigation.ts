@@ -25,7 +25,7 @@ export type NavItem = {
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { key: "command-centre", label: "Command Centre", href: "/m/command-centre", permission: "command_centre.view", phase: 7, built: false },
+  { key: "command-centre", label: "Command Centre", href: "/command-centre", permission: "command_centre.view", phase: 7, built: true },
   {
     key: "crm",
     label: "CRM & Customers",
@@ -134,7 +134,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       { label: "Farms", href: "/agronomy/farms", permission: "agronomy.read" },
     ],
   },
-  { key: "reports", label: "Reports", href: "/m/reports", permission: "reports.view", phase: 7, built: false },
+  { key: "reports", label: "Reports", href: "/reports", permission: "reports.view", phase: 7, built: true },
   {
     key: "admin",
     label: "Administration",

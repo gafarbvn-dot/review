@@ -171,3 +171,10 @@ fieldset { border: 1px solid var(--border); border-radius: var(--radius); paddin
 legend { padding: 0 4px; font-weight: 600; }
 .link-button { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* ---- command centre ---- */
+.kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 0; }
+.kpi { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; min-width: 0; }
+.kpi dt { font-size: 0.85rem; color: var(--muted); }
+.kpi dd { margin: 4px 0; font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }

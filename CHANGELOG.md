@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: phase 7, command centre, reports and CSV export
+
+Read-only dashboards and CSV reports over existing data, on draft KPI definitions that management has not signed off (ADR 0012). No migration and no new permissions.
+
+### Added
+- API: `GET /intelligence/dashboard` with five sections (sales, stock, dispatch and claims, production and QC, agronomy review queue), each stating its KPI definitions, data source, scope and as-of time. Period (default last 30 days, Indian business day) and facility filters. A section appears only to someone holding that module's view permission company-wide, otherwise it is named as omitted.
+- API: `GET /reports` and `GET /reports/{report}/export.csv` (`sales-orders`, `stock`, `claims`, `production`, `agronomy-review`). Formula-safe cells, a 5,000-row cap flagged by `X-Export-Truncated`, and one audit entry per export (the export fails if it cannot be saved).
+- Web: Command Centre page with a date filter, and a Reports page with download buttons; both modules now open from the navigation.
+- Docs: ADR 0012, role matrix row and question 14, OpenAPI changes (the dashboard response differs from the spec's `Dashboard`).
+
+### Not yet
+- Management sign-off of KPI definitions and reconciliation of totals; Tally-based figures (receivables), kept apart from operational data; marketing and digital intelligence; export-management (trade) workflows; scheduled reports; large extracts as background jobs; AI features.
+
 ## Unreleased: phase 6b, agronomy farms, cases and reviewed recommendations
 
 Farms, farmer cases and recommendations that always need a second person's review, on provisional rules (ADR 0011, spec-review D14 default).

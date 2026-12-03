@@ -22,8 +22,8 @@ describe("visibleNav", () => {
     expect(new Set(NAV_ITEMS.map((i) => i.key)).size).toBe(11);
   });
 
-  it("marks CRM, sales, products, inventory, manufacturing, logistics, finance, agronomy and Administration as built", () => {
-    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "sales", "products", "inventory", "manufacturing", "logistics", "finance", "agronomy", "admin"]);
+  it("marks Command Centre, CRM, sales, products, inventory, manufacturing, logistics, finance, agronomy and Administration as built", () => {
+    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["command-centre", "crm", "sales", "products", "inventory", "manufacturing", "logistics", "finance", "agronomy", "reports", "admin"]);
   });
 
   it("shows the Tally pages only with tally.read", () => {

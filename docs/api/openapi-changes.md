@@ -327,6 +327,21 @@ Farms, cases and recommendations with a review gate (spec-review 4.9, S4, D14 de
 - Adding a recommendation on a resolved or closed case is 409 `CASE_CLOSED`.
 - **Not built:** photo and test-file links, retention and consent fields for farmer data (S10), configured per-crop field sets, customer messaging, AI generation.
 
+## Phase 7: command centre (ADR 0012)
+
+`GET /intelligence/dashboard` is implemented with a **different response shape**, and the spec's `Dashboard` schema is not used:
+
+- The response is `{from_date, to_date, facility_id?, generated_at, sections[], omitted_sections[], not_included[], status_note}`. Each section carries `source`, `scope`, `as_of`, `kpis[{key, label, value, definition}]` and `breakdowns[]`, so the KPI definition, data source, freshness and scope are always shown (build prompt K). Values are strings so amounts never lose precision.
+- The spec's `sales.receivables` and the `crm` block are not provided: receivables come from Tally snapshots (D13, provisional) and are not mixed into operational figures; a CRM section is not part of this slice.
+- Needs `command_centre.view`; each section also needs that module's `*.view` permission company-wide, otherwise it is listed in `omitted_sections`. `from_date`, `to_date` (default: last 30 days) and `facility_id` are as in the spec.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/reports` | `reports.view` | Reports the person may export. |
+| GET | `/reports/{report}/export.csv` | `reports.view` and the section's module view permission, company-wide | CSV (UTF-8 with BOM), at most 5,000 rows (`X-Export-Truncated`), formula-safe cells, one audit entry per export. Reports: `sales-orders`, `stock`, `claims`, `production`, `agronomy-review`. |
+
 ## Not included yet
 
 - Browser OIDC sign-in (authorisation-code + PKCE). The API already validates OIDC bearer tokens; the browser flow waits on GBO choosing an identity provider.

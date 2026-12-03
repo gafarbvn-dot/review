@@ -88,6 +88,8 @@ Manufacturing (phase 6a): approve a BOM (a second person), plan and release a pr
 
 Agronomy (phase 6b): register a farm, open a case, add a recommendation (it is always pending), then sign in as a different person with the reviewer role to approve or reject it, and record the follow-up outcome. Use made-up data only. See `docs/decisions/0011-agronomy-review-provisional-rules.md`.
 
+Command Centre (phase 7): sign in as `DEV-ADMIN` or `DEV-AUDITOR` (all five sections) or `DEV-SALESMGR` (sales, stock, dispatch only), open Command Centre, change the dates, then download a CSV from Reports and find the entry in the audit log. Definitions are draft. See `docs/decisions/0012-command-centre-provisional-rules.md`.
+
 TallyPrime (phase 5): register a connector and a company under **Finance & Tally → Tally sync**, then run the connector against the made-up fixtures and relay the outbox to import. See `docs/runbooks/tally-connector.md`. Reading GBO's real Tally is not built yet (D13).
 
 Stop the embedded database with `uv run python scripts/dev_db.py --stop`.

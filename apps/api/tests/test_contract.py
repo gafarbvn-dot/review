@@ -76,6 +76,8 @@ IMPLEMENTED_FROM_SPEC = {
     ("get", "/manufacturing/production-orders"),
     ("post", "/manufacturing/production-orders"),
     ("post", "/manufacturing/production-orders/{}/complete"),
+    # Phase 7
+    ("get", "/intelligence/dashboard"),
     # Phase 6b
     ("get", "/agronomy/farms"),
     ("post", "/agronomy/farms"),
@@ -115,6 +117,9 @@ PROPOSED_ADDITIONS = {
     ("post", "/agronomy/recommendations/{}/approve"),
     ("post", "/agronomy/recommendations/{}/reject"),
     ("post", "/agronomy/recommendations/{}/outcome"),
+    # Phase 7
+    ("get", "/reports"),
+    ("get", "/reports/{}/export.csv"),
     # Phase 5
     ("post", "/tally/connector/jobs/{}/batches"),
     ("get", "/tally/connectors"),
