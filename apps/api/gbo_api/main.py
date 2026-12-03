@@ -20,6 +20,7 @@ from gbo_api.modules.logistics.delivery_router import public_router as public_de
 from gbo_api.modules.logistics.delivery_router import router as delivery_router
 from gbo_api.modules.logistics.router import router as logistics_router
 from gbo_api.modules.sales.router import router as sales_router
+from gbo_api.modules.tally.router import router as tally_router
 from gbo_api.shared.database import make_engine, make_sessionmaker
 from gbo_api.shared.errors import install_error_handlers
 from gbo_api.shared.observability import RequestContextMiddleware, configure_logging
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         logistics_router,
         delivery_router,
         files_router,
+        tally_router,
         public_delivery_router,
     ):
         app.include_router(router, prefix=API_PREFIX)

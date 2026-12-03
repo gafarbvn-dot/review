@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased: phase 5, TallyPrime integration core
+
+The safe core only. Reading GBO's real TallyPrime is not built, and parsing, snapshots and reconciliation are provisional until the installation is inspected (D13). See `docs/decisions/0009-tally-integration-core.md`.
+
+### Added
+- Migration `0008`:
+  - Tally connectors (hashed, rotatable credential and heartbeat state), connector jobs and uploaded payload batches (raw payload deleted after 30 days), and reconciliation results.
+  - Snapshots keyed on Tally GUID and financial year, keeping history when a voucher changes: invoices, receipts with bill allocations, credit notes, and outstanding bills per sync.
+  - Ledger maps that list unmapped ledgers, with suggestions; resolvable sync errors; sync runs with the API's statuses and the stored request.
+  - Four company-wide Tally permissions with draft grants.
+- Connector protocol: heartbeat, job lease (15 minutes, 3 tries), batch upload (idempotent by batch number and hash) and result with control totals. The connector has its own credential, shown once, rotatable with a 24-hour grace period, and revocable.
+- Staff API: connectors, companies, sync requests and cancellation, run detail with reconciliation, sync errors, ledger mapping (confirm, change, remove, not a customer), current invoices, receipts and credit notes, outstanding bills, and the dispatch-to-invoice check.
+- Worker: the `tally.import` outbox topic imports batches; `purge_payloads` deletes old raw uploads.
+- `connectors/tally-windows`: the `gbo_tally_connector` package.
+  - It only calls out, refuses a Tally address outside the PC or office network, and runs only `test_connection` and `export_tally_data`.
+  - It reads from made-up fixture files. The TallyPrime reader only checks that Tally answers.
+- Web: Finance & Tally module with Tally sync (connectors, companies, request form, runs), run detail, Ledger mapping, Invoices & receipts, Outstanding and Dispatch check. Pages showing imported data are marked provisional.
+- Docs: ADR 0009, `docs/integrations/tallyprime.md`, `docs/runbooks/tally-connector.md`.
+
+### Changed
+- Voucher, invoice and receipt keys no longer rely on the voucher number alone, which restarts each financial year (spec review 4.8).
+
+### Not yet
+- Reading data from GBO's TallyPrime, incremental and full-reconciliation semantics, packaging the connector as a Windows service, and showing Tally data to sales roles or on the customer page.
+
+### Verified
+- Backend: 189 tests (including 14 for the connector package and an end-to-end run of the real connector against the API), ruff and mypy clean; migration upgrade, downgrade and upgrade on the development database.
+- Web: lint, type check, 62 unit tests and production build pass.
+- In the browser against the local stack, with fictional data:
+  - register a connector (credential shown once) and a company, then request a sync;
+  - run the connector once from the command line with the fixture files, then relay the worker;
+  - the run page refreshed itself to "Succeeded" with every reconciliation line matching;
+  - map a ledger to a dev customer, and see the invoices and outstanding bills follow it;
+  - the dispatch check flags a dev dispatch whose invoice number is not in Tally;
+  - the auditor sees everything read-only, and a sales manager gets no access;
+  - the run page has no horizontal overflow at 375 px.
+
 ## Unreleased: phase 4b, shipments, delivery confirmation, POD and claims
 
 Rules that depend on open GBO decisions D9 to D12 are provisional defaults. See `docs/decisions/0008-delivery-provisional-rules.md`.

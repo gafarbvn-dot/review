@@ -214,6 +214,50 @@ Error codes: 409 `SHIPMENT_EXISTS`, `DISPATCH_NOT_DISPATCHED`, `SHIPMENT_IN_USE`
 - **Upload purposes** `pod` and `claim_evidence` only; the others arrive with their modules.
 - `ConfirmationRequestResult` adds `notification_id`, and in development and test only `preview_url`.
 
+## Phase 5: TallyPrime integration core
+
+The safe core only. Parsing, snapshots and reconciliation are provisional until GBO's TallyPrime is inspected (D13). See `docs/decisions/0009-tally-integration-core.md`.
+
+### Implemented from the spec
+
+`GET /tally/sync-runs`, `POST /tally/sync-runs`, `POST /tally/connector/heartbeat`, `GET /tally/connector/jobs/next` and `POST /tally/connector/jobs/{jobId}/result`.
+
+- Connector endpoints take the connector's bearer credential (`connectorAuth`), never an employee session. A missing, rotated-out or revoked credential is 401 and is audited.
+- `POST /tally/sync-runs` returns 202 with the run and accepts an optional `Idempotency-Key`. A second sync for a company that already has one queued or running is 409 `SYNC_IN_PROGRESS`.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/tally/connector/jobs/{id}/batches` | connector credential | Body `{batch_no, schema_version: "gbo.tally.v1", record_type, records[]}`, up to 2,000 records. 201, or 200 with `duplicate: true` for the same batch again; 409 `BATCH_CONFLICT` for a different batch with the same number; 409 `JOB_NOT_LEASED`, `JOB_TAKES_NO_DATA`; 422 `SCOPE_NOT_REQUESTED`. |
+| GET | `/tally/connectors` | `tally.read` | Health (`online`, `degraded`, `stale`, `never_seen`, `revoked`), last heartbeat, version, companies seen. Never the credential or its hash. |
+| POST | `/tally/connectors` | `tally.connectors.manage` | Body `{connector_name}`. 201 with the credential, shown once (`Cache-Control: no-store`). Not replayable by idempotency key, so the credential is never stored. |
+| POST | `/tally/connectors/{id}/rotate-credential` | `tally.connectors.manage` | `If-Match`. A new credential, shown once; the old one works for 24 hours. |
+| POST | `/tally/connectors/{id}/revoke` | `tally.connectors.manage` | `If-Match`. Body `{reason}`. Stops both credentials and cancels queued work. |
+| GET | `/tally/companies` | `tally.read` | With the connector, approved data types and the last successful sync. |
+| POST | `/tally/companies` | `tally.connectors.manage` | Body `{connector_id, tally_company_name, tally_company_guid?, financial_year_start?, financial_year_end?, is_primary?, allowed_scopes?}`. 409 `PRIMARY_EXISTS`, `DUPLICATE_COMPANY`, `CONNECTOR_REVOKED`. |
+| PATCH | `/tally/companies/{id}` | `tally.connectors.manage` | `If-Match`. Connector, GUID, financial year, primary, active, approved data types. |
+| GET | `/tally/sync-runs/{id}` | `tally.read` | With `reconciliation` and `batches`. |
+| POST | `/tally/sync-runs/{id}/cancel` | `tally.sync.request` | Body `{reason}`. Queued or running, before the connector reports back (409 `IMPORT_IN_PROGRESS` after). |
+| GET | `/tally/sync-errors` | `tally.read` | Query `sync_run_id`, `open_only`. |
+| POST | `/tally/sync-errors/{id}/resolve` | `tally.mapping.manage` | Body `{note}`. 409 `ALREADY_RESOLVED`. |
+| GET | `/tally/ledger-maps` | `tally.read` | Query `tally_company_id`, `status` (repeatable), `parent_group`, `q`. |
+| POST | `/tally/ledger-maps/{id}/confirm` | `tally.mapping.manage` | `If-Match`. Body `{organisation_id}`. Re-links the ledger's current snapshots. |
+| POST | `/tally/ledger-maps/{id}/unmap` | `tally.mapping.manage` | `If-Match`. Body `{reason, ignore?}`; `ignore: true` marks it "not a customer". |
+| GET | `/tally/invoices` | `tally.read` | Current versions. Query `tally_company_id`, `organisation_id`, `q`, `include_cancelled`. |
+| GET | `/tally/receipts` | `tally.read` | As above, with bill allocations. |
+| GET | `/tally/credit-notes` | `tally.read` | As above. |
+| GET | `/tally/outstanding` | `tally.read` | Latest finished sync with outstanding bills. Query `tally_company_id`, `organisation_id`, `overdue_only`. Returns `as_of_date`, `total_pending`, `provisional: true`. |
+| GET | `/tally/reconciliation/dispatch-invoices` | `tally.read` | Each dispatched consignment's `invoice_reference` against Tally invoices. Query `match`, `from_date`, `to_date`. Returns `counts` per result and `provisional: true`. |
+
+### Differences from the spec, for GBO to accept or change
+
+- **Sync run statuses** add `cancelled`. `SyncRun` also carries the company, scope, mode, dates, who asked, timings, counts and the job's status.
+- **`TallySyncRequest`** adds `sync_type` (`export_tally_data`, default, or `test_connection`). An empty `data_scope` means everything the company is approved for. The broad `vouchers` scope is refused (422): ask for `sales_invoices`, `receipts` or `credit_notes` by name. A scope the company is not approved for is 403 `SCOPE_NOT_ALLOWED`.
+- **`ConnectorJob.job_type`** is `export_tally_data` or `test_connection`; `reconcile` is not offered. The payload has a fixed shape: `{schema_version, tally_company_name, tally_company_guid, data_scope, from_date, to_date, mode, max_batch_records}`.
+- **`ConnectorJobResult.errors`** items are `{record_type?, external_record_key?, error_code, message}`. The result adds `control_totals: [{record_type, count, amount?}]`.
+- **`ConnectorHeartbeat.connector_id`** must be the credential's own connector (403 `CONNECTOR_MISMATCH`); diagnostics over 8 KB are replaced with `{truncated: true}`.
+
 ## Not included yet
 
 - Browser OIDC sign-in (authorisation-code + PKCE). The API already validates OIDC bearer tokens; the browser flow waits on GBO choosing an identity provider.

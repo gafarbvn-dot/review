@@ -94,7 +94,21 @@ export const NAV_ITEMS: readonly NavItem[] = [
       { label: "Claims", href: "/logistics/claims", permission: "logistics.shipments.read" },
     ],
   },
-  { key: "finance", label: "Finance & Tally", href: "/m/finance", permission: "finance.view", phase: 5, built: false },
+  {
+    key: "finance",
+    label: "Finance & Tally",
+    href: "/finance/tally",
+    permission: "finance.view",
+    phase: 5,
+    built: true,
+    children: [
+      { label: "Tally sync", href: "/finance/tally", permission: "tally.read" },
+      { label: "Ledger mapping", href: "/finance/ledgers", permission: "tally.read" },
+      { label: "Invoices & receipts", href: "/finance/invoices", permission: "tally.read" },
+      { label: "Outstanding", href: "/finance/outstanding", permission: "tally.read" },
+      { label: "Dispatch check", href: "/finance/dispatch-check", permission: "tally.read" },
+    ],
+  },
   { key: "agronomy", label: "Agronomy Support", href: "/m/agronomy", permission: "agronomy.view", phase: 6, built: false },
   { key: "reports", label: "Reports", href: "/m/reports", permission: "reports.view", phase: 7, built: false },
   {

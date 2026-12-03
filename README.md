@@ -10,6 +10,7 @@ TallyPrime remains the accounting book of record. Its local interface must never
 |---|---|
 | `apps/api` | FastAPI service (`gbo_api`) |
 | `apps/worker` | Celery worker and scheduler (`gbo_worker`): outbox relay, idempotency-key purge |
+| `connectors/tally-windows` | TallyPrime connector (`gbo_tally_connector`) for the office PC next to Tally: outbound calls only |
 | `apps/web` | Next.js web app |
 | `database/migrations` | Alembic migrations. `0001` applies GBO's supplied SQL unchanged (checksum-verified) |
 | `database/seed/dev_seed.py` | Fictional development users. Refuses to run outside development/test |
@@ -82,6 +83,8 @@ set -a && . ./.env.local && set +a && uv run python -m gbo_worker
 ```
 
 When you ask a customer to confirm a delivery in development, the shipment page shows the customer's link so you can open it without a phone. Uploaded files are kept in `.data/files` (git-ignored).
+
+TallyPrime (phase 5): register a connector and a company under **Finance & Tally → Tally sync**, then run the connector against the made-up fixtures and relay the outbox to import. See `docs/runbooks/tally-connector.md`. Reading GBO's real Tally is not built yet (D13).
 
 Stop the embedded database with `uv run python scripts/dev_db.py --stop`.
 

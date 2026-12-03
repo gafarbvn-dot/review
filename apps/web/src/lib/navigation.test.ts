@@ -22,8 +22,15 @@ describe("visibleNav", () => {
     expect(new Set(NAV_ITEMS.map((i) => i.key)).size).toBe(11);
   });
 
-  it("marks CRM, sales, products, inventory, logistics and Administration as built", () => {
-    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "sales", "products", "inventory", "logistics", "admin"]);
+  it("marks CRM, sales, products, inventory, logistics, finance and Administration as built", () => {
+    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "sales", "products", "inventory", "logistics", "finance", "admin"]);
+  });
+
+  it("shows the Tally pages only with tally.read", () => {
+    expect(visibleNav(["finance.view"])[0]?.children).toEqual([]);
+    const [finance] = visibleNav(["finance.view", "tally.read"]);
+    expect(finance?.href).toBe("/finance/tally");
+    expect(finance?.children).toHaveLength(5);
   });
 
   it("shows the dispatch queue only to people who manage dispatches", () => {
