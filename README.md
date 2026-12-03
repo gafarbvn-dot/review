@@ -75,6 +75,14 @@ And in `apps/web`, with `NEXT_PUBLIC_GBO_AUTH_MODE=dev` in `apps/web/.env.develo
 npm install && npm run dev
 ```
 
+Messages to customers (phase 4b) are queued in the outbox. To send them once through the log-only WhatsApp provider, which sends nothing and logs a masked number:
+
+```bash
+set -a && . ./.env.local && set +a && uv run python -m gbo_worker
+```
+
+When you ask a customer to confirm a delivery in development, the shipment page shows the customer's link so you can open it without a phone. Uploaded files are kept in `.data/files` (git-ignored).
+
 Stop the embedded database with `uv run python scripts/dev_db.py --stop`.
 
 ## Checks
@@ -101,6 +109,7 @@ All settings are environment variables prefixed `GBO_` (see `.env.example` and `
 - `GBO_AUTH_MODE=dev` (header sign-in) is refused when `GBO_ENV` is `staging` or `production`.
 - `GBO_AUTH_MODE=oidc` needs `GBO_OIDC_ISSUER` and `GBO_OIDC_AUDIENCE`. MFA is required for the roles in `GBO_MFA_REQUIRED_ROLES`.
 - API docs are served at `/api/v1/docs` outside production.
+- Delivery links and files (phase 4b, ADR 0008): `GBO_SIGNING_KEY` (at least 32 characters) signs confirmation links and upload URLs, and is required in staging and production. `GBO_PUBLIC_WEB_URL` is where customer links point (https in staging and production). `GBO_WHATSAPP_PROVIDER` and `GBO_FILE_STORAGE_BACKEND` default to `log` and `local` in development and test, and to `none` in staging and production, which refuse `log` and `local`: no real WhatsApp provider or object storage has been chosen yet.
 
 ## Rules for contributors
 

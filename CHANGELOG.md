@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased: phase 4b, shipments, delivery confirmation, POD and claims
+
+Rules that depend on open GBO decisions D9 to D12 are provisional defaults. See `docs/decisions/0008-delivery-provisional-rules.md`.
+
+### Added
+- Migration `0007`:
+  - Shipments (one per dispatch), shipment lines, tracking events, logistics issues, confirmation tokens (hash only), delivery confirmations, POD documents, claims with status history and evidence, and notification events.
+  - Stored-file metadata (purpose, status, scan status, upload expiry) and WhatsApp opt-in fields on contacts.
+  - Seven shipment, POD and claim permissions with draft grants, and `logistics.view` for `finance` (see `docs/role-permission-matrix.md`).
+- Shipments registered from a dispatched dispatch, with manual tracking. Transport status, the customer's confirmation, POD and claims are tracked separately, and the board flags what each shipment still needs.
+- The customer's delivery-confirmation link, sent by WhatsApp: one live link per shipment, 72 hours, works once, and only the hash of its token is stored. Customers answer on a public page (complete, with a difference per line, or not received). Staff can record an answer given by phone.
+- A WhatsApp adapter with a log-only provider that sends nothing. Messages need a contact with a recorded opt-in; changing the number clears it. English draft templates only.
+- File uploads through short-lived signed URLs, checked by size and content type, with a checksum. Local storage in development and test only.
+- POD upload and verification by someone other than the uploader. Claims raised from a shipment, decided by someone other than the raiser, settled with a Tally reference and closed. GBO-IP records the decision only.
+- Shipments close once delivered or returned, POD verified and every claim closed; without the customer's full confirmation a note is required.
+- Worker: the outbox relay sends queued WhatsApp messages; `python -m gbo_worker` runs it once.
+- Web: Shipments and Claims under Dispatch & Logistics; shipment detail (tracking, customer messages and link, confirmations, POD, claims, issues, close and cancel); claim detail (review, decide, settle, close, evidence); register-shipment on the dispatch page; shipment status on the order's dispatches; WhatsApp opt-in on customer contacts; and the public confirmation page at `/confirm/{token}`.
+- Config: `GBO_SIGNING_KEY`, `GBO_PUBLIC_WEB_URL`, `GBO_WHATSAPP_PROVIDER`, `GBO_FILE_STORAGE_BACKEND`. Staging and production refuse the log provider, local storage, a missing or short signing key, and a non-https web address.
+
+### Changed
+- The Logistics menu opens the first page a person can use, so `finance` lands on Shipments.
+- The customer page's "not yet available" list no longer lists phase 4 items.
+
+### Not yet
+- A real WhatsApp provider and approved templates (including Hindi and Gujarati), OTP, object storage with malware scanning, a shared rate limiter, a transporters master and carrier tracking, and shipments on the customer page.
+
+### Verified
+- Backend: 163 tests, ruff and mypy clean; migration upgrade/downgrade and contract tests pass. A test checks the raw link token appears in no table.
+- Web: lint, type check, 56 unit tests and production build pass.
+- In the browser against the local stack, with fictional data: register a shipment from a dispatch → request the link without a WhatsApp contact (refused) → add a contact with opt-in → mark delivered → request the link → worker "sends" it through the log provider → customer page at 375 px, answered "with a difference" (5 of 6 received, 1 damaged) → the same link then shows "cannot be used" → POD uploaded by dispatch and verified by a sales manager → claim raised by one manager, which they cannot decide, approved and settled by another, then closed → shipment closed with a note. File upload was exercised through the API, since the browser pane cannot pick local files.
+
 ## Unreleased: phase 4a, inventory and dispatch
 
 Rules that depend on open GBO decisions D8 and D9 are provisional defaults. See `docs/decisions/0007-inventory-dispatch-provisional-rules.md`.

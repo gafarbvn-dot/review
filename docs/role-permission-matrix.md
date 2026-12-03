@@ -1,6 +1,6 @@
 # Role and permission matrix (DRAFT)
 
-**Status: draft for GBO to confirm before pilot.** The role list is the build prompt's "suggested roles, to be confirmed by GBO" (section 7). The grants below are my proposal, seeded by migration `0003_reference_roles_permissions.py`; the CRM rows (phase 2) come from `0004_crm_slice.py` and the products and sales rows (phase 3) from `0005_sales_slice.py`. The table is generated from those files, so they match.
+**Status: draft for GBO to confirm before pilot.** The role list is the build prompt's "suggested roles, to be confirmed by GBO" (section 7). The grants below are my proposal, seeded by migration `0003_reference_roles_permissions.py`; the CRM rows (phase 2) come from `0004_crm_slice.py` and the products and sales rows (phase 3) from `0005_sales_slice.py`, the inventory and dispatch rows (phase 4a) from `0006_inventory_dispatch.py` and the shipment, POD and claim rows (phase 4b) from `0007_shipments_delivery.py`. The table is generated from those files, so they match.
 
 Phase 1 added module-level `*.view` permissions plus administration and audit permissions. Phase 2 added record-level CRM permissions. Phase 3 added product, pricing, quotation, order and approval permissions. Later phases add their own (create quotation, approve price, post dispatch, and so on), each with its own row here.
 
@@ -37,7 +37,7 @@ Rows are permissions, columns are roles. ✓ = granted.
 | `products.view` — Open the Products & Pricing module | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ |
 | `inventory.view` — Open the Inventory module | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  | ✓ |
 | `manufacturing.view` — Open the Manufacturing module | ✓ | ✓ |  |  |  |  | ✓ |  |  | ✓ |  | ✓ |
-| `logistics.view` — Open the Dispatch & Logistics module | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  | ✓ | ✓ |
+| `logistics.view` — Open the Dispatch & Logistics module | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ |  |  | ✓ | ✓ |
 | `finance.view` — Open the Finance & Tally module | ✓ | ✓ |  |  |  |  |  | ✓ |  |  |  | ✓ |
 | `agronomy.view` — Open the Agronomy Support module | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |  | ✓ |
 | `reports.view` — Open the Reports module | ✓ | ✓ | ✓ |  |  |  |  | ✓ |  |  |  | ✓ |
@@ -76,15 +76,23 @@ Rows are permissions, columns are roles. ✓ = granted.
 | `inventory.adjustments.approve` — Approve or reject stock adjustments | ✓ |  |  |  |  |  | ✓ | ✓ |  |  |  |  |
 | `logistics.dispatches.read` — View dispatches | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | ✓ |
 | `logistics.dispatches.manage` — Create, progress, dispatch and cancel dispatches | ✓ |  |  |  | ✓ | ✓ |  |  |  |  |  |  |
+| `logistics.shipments.read` — View shipments, tracking, delivery confirmations, proof of delivery and claims | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |   | ✓ |   |   | ✓ | ✓ |
+| `logistics.shipments.manage` — Register shipments, record tracking and issues, close or cancel shipments | ✓ |   |   |   | ✓ |   |   |   |   |   |   |   |
+| `logistics.customer.notify` — Send WhatsApp dispatch updates and delivery-confirmation links to customers | ✓ |   | ✓ |   | ✓ |   |   |   |   |   |   |   |
+| `logistics.pod.manage` — Upload proof of delivery | ✓ |   |   |   | ✓ | ✓ |   |   |   |   |   |   |
+| `logistics.pod.verify` — Verify or reject proof of delivery | ✓ |   | ✓ |   |   |   |   | ✓ |   |   |   |   |
+| `logistics.claims.raise` — Raise delivery claims and add evidence | ✓ |   | ✓ |   | ✓ |   |   |   |   |   | ✓ |   |
+| `logistics.claims.decide` — Review, approve, reject, settle and close delivery claims | ✓ |   | ✓ |   |   |   |   | ✓ |   |   |   |   |
 
 ## Questions for GBO
 
 1. Is the role list right? Merge, split or rename any role.
 2. Should `executive` see Administration (read-only)? Currently no.
-3. Should `finance` see Inventory and Logistics for reconciliation? Since phase 4a `finance` opens Inventory (read-only, plus approving stock adjustments) but not Logistics.
+3. Should `finance` see Inventory and Logistics for reconciliation? Since phase 4a `finance` opens Inventory (read-only, plus approving stock adjustments); since phase 4b it also opens Logistics to see shipments, verify proof of delivery and decide claims, but not dispatches.
 4. Which roles besides `super_admin` and `finance` must use MFA?
 5. Who besides `super_admin` may grant roles? Currently nobody: `admin.roles.assign` is granted only to `super_admin`. If GBO gives it to another role, that role still cannot grant or revoke `super_admin`, but could grant any other role, including ones with more access than its own. Tell us if grants should be limited further.
 6. CRM grants (phase 2): do the work permissions for `sales_executive` and `export_manager` look right? Should `agronomist`, `finance` and `dispatch_logistics` see customer accounts (currently read-only on accounts, no leads)? `executive` and `auditor` currently read both leads and accounts.
 7. Who may own leads and accounts? Currently anyone holding `crm.leads.manage`. Only `sales_manager` (and `super_admin`) may assign leads to others, change an account owner and review duplicates.
 8. Sales grants (phase 3): `sales_manager` decides approvals, amends confirmed orders and sets list prices; `sales_executive` and `export_manager` create and progress quotations and orders but cannot approve. Nobody may approve their own request. Should `finance` also amend orders or set prices? Should anyone other than `super_admin` change the approval policy (discount threshold)?
 9. Inventory and dispatch grants (phase 4a, ADR 0007): `warehouse_operator` registers batches, receives, transfers, requests adjustments and plans dispatches; `production_manager` also releases or quarantines batches and approves adjustments; `finance` approves adjustments; `dispatch_logistics` plans and progresses dispatches. Nobody approves their own adjustment. Should quality release sit with a separate QC role? Should `warehouse_operator` grants normally be limited to one facility (the API supports facility-scoped grants)? Should sales roles see stock levels (currently read-only, all facilities)?
+10. Shipment, POD and claim grants (phase 4b, ADR 0008): `dispatch_logistics` registers shipments, records tracking, sends WhatsApp updates and confirmation links, uploads POD and raises claims; `warehouse_operator` uploads POD; `sales_manager` sends customer messages, verifies POD and raises and decides claims; `finance` verifies POD and decides claims; `export_manager` raises claims. Nobody verifies a POD they uploaded or decides a claim they raised. Should claim decisions above an amount need `finance` specifically? Should `sales_executive` be able to send customer messages for their own orders?

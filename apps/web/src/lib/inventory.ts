@@ -2,6 +2,7 @@
 // Quantities are decimal strings in the variant's sales unit; never do arithmetic for the API.
 
 import type { EmployeeRef } from "@/lib/crm";
+import type { TransportStatus } from "@/lib/delivery";
 import type { Quantity } from "@/lib/sales";
 
 export type Facility = { id: string; code: string; name: string; facility_type: string; active: boolean; version: number };
@@ -158,6 +159,9 @@ export type Dispatch = {
   dispatched_by?: EmployeeRef;
   cancelled_at?: string;
   cancel_reason?: string;
+  shipment_id?: string;
+  shipment_number?: string;
+  shipment_status?: TransportStatus;
   created_by?: EmployeeRef;
   created_at: string;
   updated_at: string;

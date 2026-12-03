@@ -158,6 +158,62 @@ Error codes: 409 `INSUFFICIENT_STOCK`, `EXCEEDS_ORDER_QUANTITY`, `ORDER_NOT_DISP
 - **Added fields:** `version`, dispatch `order_number`, `organisation_name`, `facility_name`, `dispatched_at/by`, `cancel_reason`, line `reservation_status`; batch `expired` and quality decision fields; stock `reserved` and per-batch breakdown.
 - **Order holds.** A part-fulfilled order can be put on hold; releasing it returns it to the status it had before.
 
+## Phase 4b: shipments, delivery confirmation, POD and claims
+
+Rules that depend on open GBO decisions D9 to D12 are provisional defaults. See `docs/decisions/0008-delivery-provisional-rules.md`.
+
+### Implemented from the spec
+
+`POST /dispatches/{id}/shipments`, `GET /shipments/{id}`, `POST /shipments/{id}/tracking-events`, `POST /shipments/{id}/issues`, `POST /shipments/{id}/notify-customer`, `POST /shipments/{id}/delivery-confirmation`, `GET /public/delivery-confirmations/{token}`, `POST /public/delivery-confirmations/{token}/submit`, `POST /shipments/{id}/pod`, `POST /shipments/{id}/claims` and `POST /files/upload-intents`.
+
+- `POST /dispatches/{id}/shipments`, `notify-customer`, `delivery-confirmation` and `claims` require `Idempotency-Key`; tracking events, issues and POD registration accept one.
+- The two public endpoints need no sign-in. They are rate-limited per client (429 `RATE_LIMITED`), send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and return the same 404 for every unusable link.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/shipments` | `logistics.shipments.read` | The board. Query `state` (`open`, default; `closed`; `all`), `status` and `attention` (repeatable), `order_id`, `dispatch_id`, `q`. |
+| PATCH | `/shipments/{id}` | `logistics.shipments.manage` | `If-Match`. Transporter, vehicle, driver phone, LR, tracking reference, expected delivery, notes. |
+| POST | `/shipments/{id}/cancel` | `logistics.shipments.manage` | `If-Match`. Body `{reason}`. Only a shipment with no tracking, confirmation, POD or claim (409 `SHIPMENT_IN_USE`). |
+| POST | `/shipments/{id}/close` | `logistics.shipments.manage` | `If-Match`. Body `{note?}`. Delivered or returned, POD verified, every claim closed (409 `SHIPMENT_NOT_CLOSABLE` lists what is missing). A note is required unless the customer confirmed a complete delivery. |
+| GET | `/shipments/{id}/issues` | `logistics.shipments.read` | |
+| PATCH | `/logistics-issues/{id}` | `logistics.shipments.manage` | `If-Match`. Status, severity, resolution notes. |
+| POST | `/shipments/{id}/delivery-confirmation/revoke` | `logistics.customer.notify` | `If-Match`. Body `{reason}`. 409 `NO_LIVE_LINK`. |
+| POST | `/shipments/{id}/delivery-confirmations` | `logistics.shipments.manage` | Requires `Idempotency-Key`. Records an answer the customer gave by phone or in person (`staff_recorded`). |
+| GET | `/shipments/{id}/delivery-confirmations` | `logistics.shipments.read` | |
+| GET | `/shipments/{id}/notifications` | `logistics.shipments.read` | Messages queued and sent, with masked recipient. |
+| GET | `/shipments/{id}/pod` | `logistics.shipments.read` | |
+| POST | `/pod/{id}/verify` | `logistics.pod.verify` | `If-Match`. Not by the uploader (403 `SELF_VERIFICATION`). |
+| POST | `/pod/{id}/reject` | `logistics.pod.verify` | `If-Match`. Body `{reason}`. Not by the uploader. |
+| GET | `/claims` | `logistics.shipments.read` | Query `status` (repeatable), `shipment_id`, `q`. |
+| GET | `/claims/{id}` | `logistics.shipments.read` | |
+| GET | `/claims/{id}/status-history` | `logistics.shipments.read` | |
+| POST | `/claims/{id}/evidence` | `logistics.claims.raise` | Body `{file_ids}`: uploaded `claim_evidence` files. |
+| POST | `/claims/{id}/review` | `logistics.claims.decide` | `If-Match`. `open` → `under_review`. |
+| POST | `/claims/{id}/decide` | `logistics.claims.decide` | `If-Match`. Body `{decision, resolution_type?, approved_amount?, note}`. Not by the raiser (403 `SELF_APPROVAL`). |
+| POST | `/claims/{id}/settle` | `logistics.claims.decide` | `If-Match`. Body `{settlement_reference, note?}`: the Tally credit note, refund or replacement reference. |
+| POST | `/claims/{id}/close` | `logistics.claims.decide` | `If-Match`. Body `{reason}`. From open, under review, rejected or settled. |
+| PUT | `/files/{id}/content?expires&signature` | signed URL | The upload itself. Checks size (10 MB), type by content (PDF, JPEG, PNG, WebP) and records a SHA-256 checksum. 204. |
+| GET | `/files/{id}/content` | read access to the shipment or claim | Download with `nosniff` and a sandbox CSP. |
+
+`DispatchOut` also gains `shipment_id`, `shipment_number` and `shipment_status`. Contacts gain `whatsapp_opt_in`, `whatsapp_opt_in_source` (create and patch) and `whatsapp_opt_in_at` (read).
+
+Error codes: 409 `SHIPMENT_EXISTS`, `DISPATCH_NOT_DISPATCHED`, `SHIPMENT_IN_USE`, `SHIPMENT_NOT_CLOSABLE`, `SHIPMENT_CLOSED`, `ALREADY_CONFIRMED`, `NO_LIVE_LINK`, `NO_WHATSAPP_CONTACT`, `WHATSAPP_NOT_OPTED_IN`; 422 `OTP_NOT_AVAILABLE`, `TEMPLATE_LANGUAGE_UNAVAILABLE`; 403 `SELF_VERIFICATION`, `SELF_APPROVAL`; 503 `WHATSAPP_NOT_CONFIGURED`, `FILE_STORAGE_NOT_CONFIGURED`; 429 `RATE_LIMITED`.
+
+### Differences from the spec, for GBO to accept or change
+
+- **Public lines use `line_ref`** (the shipment line number) instead of `dispatch_item_id`, so internal ids never reach the customer. `PublicConfirmationView` items carry `line_ref`; the view also shows `lr_number`.
+- **Submit lines** are needed only for "received with a difference" and may include `damaged_quantity`. Quantities are `{value, unit?}`; the unit is optional and, if sent, must match the line's unit.
+- **Channels.** The confirmation link goes by `whatsapp` only (D10). `secure_link` on `notify-customer` is refused; there is no OTP yet.
+- **Languages.** Only English templates exist; `hi` and `gu` return 422 until GBO supplies approved wording.
+- **Shipment statuses** are defined (transport, confirmation and POD are separate fields; see ADR 0008), with `open_claims`, `attention` flags, the confirmation link's state, line quantities received, damaged and short, and close and cancel fields.
+- **Tracking** is manual only: `tracking_mode: carrier_api` and event `attachment_id` are refused (attach photos as POD instead). Issue `attachment_ids` must be empty for now.
+- **Issue statuses** add `waiting_external` (waiting for the transporter).
+- **Claim types** add `rejection` (goods refused by the customer). Claims are INR only and carry decision and settlement fields.
+- **Upload purposes** `pod` and `claim_evidence` only; the others arrive with their modules.
+- `ConfirmationRequestResult` adds `notification_id`, and in development and test only `preview_url`.
+
 ## Not included yet
 
 - Browser OIDC sign-in (authorisation-code + PKCE). The API already validates OIDC bearer tokens; the browser flow waits on GBO choosing an identity provider.

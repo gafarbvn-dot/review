@@ -90,6 +90,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     children: [
       { label: "Ready to dispatch", href: "/logistics/queue", permission: "logistics.dispatches.manage" },
       { label: "Dispatches", href: "/logistics/dispatches", permission: "logistics.dispatches.read" },
+      { label: "Shipments", href: "/logistics/shipments", permission: "logistics.shipments.read" },
+      { label: "Claims", href: "/logistics/claims", permission: "logistics.shipments.read" },
     ],
   },
   { key: "finance", label: "Finance & Tally", href: "/m/finance", permission: "finance.view", phase: 5, built: false },
@@ -111,10 +113,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 export function visibleNav(permissions: Iterable<string>): NavItem[] {
   const granted = new Set(permissions);
-  return NAV_ITEMS.filter((item) => granted.has(item.permission)).map((item) => ({
-    ...item,
-    children: item.children?.filter((child) => granted.has(child.permission)),
-  }));
+  return NAV_ITEMS.filter((item) => granted.has(item.permission)).map((item) => {
+    const children = item.children?.filter((child) => granted.has(child.permission));
+    // A module's landing page is its first sub-page the person can open (finance sees shipments, not dispatches).
+    const href = children && children.length > 0 && !children.some((c) => c.href === item.href) ? children[0]!.href : item.href;
+    return { ...item, href, children };
+  });
 }
 
 export function findModule(key: string): NavItem | undefined {

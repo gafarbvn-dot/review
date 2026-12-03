@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Badge } from "@/components/Inventory";
+import { TRANSPORT_LABELS, deliveryTone } from "@/lib/delivery";
 import { ApiError, api } from "@/lib/api";
 import { DISPATCH_STATUS_LABELS, formatQty, isZero, type Dispatch, type Fulfilment } from "@/lib/inventory";
 import { formatDate, type Paged } from "@/lib/sales";
@@ -83,6 +84,13 @@ export function OrderDispatches({ orderId, refreshKey }: { orderId: string; refr
                   · {d.facility_name}
                   {d.dispatch_date ? ` · ${formatDate(d.dispatch_date)}` : ""}
                 </span>
+                {d.shipment_id ? (
+                  <span className="small">
+                    {" "}
+                    · <Link href={`/logistics/shipments/${d.shipment_id}`}>{d.shipment_number}</Link>{" "}
+                    {d.shipment_status ? <span className={`badge ${deliveryTone(d.shipment_status)}`}>{TRANSPORT_LABELS[d.shipment_status]}</span> : null}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

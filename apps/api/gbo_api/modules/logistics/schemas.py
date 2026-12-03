@@ -86,6 +86,9 @@ class DispatchOut(BaseModel):
     dispatched_by: EmployeeRef | None = None
     cancelled_at: datetime | None = None
     cancel_reason: str | None = None
+    shipment_id: uuid.UUID | None = None
+    shipment_number: str | None = None
+    shipment_status: str | None = None
     created_by: EmployeeRef | None = None
     created_at: datetime
     updated_at: datetime

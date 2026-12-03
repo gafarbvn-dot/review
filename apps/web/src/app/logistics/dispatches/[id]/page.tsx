@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { DBadge, ShipmentForm } from "@/components/Delivery";
 import { Badge } from "@/components/Inventory";
 import { ReasonButton } from "@/components/Sales";
 import { ErrorNotice, Loading, NoAccess } from "@/components/States";
 import { ApiError, api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { TRANSPORT_LABELS } from "@/lib/delivery";
 import { DISPATCH_STATUS_LABELS, RESERVATION_LABELS, formatQty, nextDispatchSteps, type Dispatch, type DispatchStep } from "@/lib/inventory";
 import { formatDate, type StatusChange } from "@/lib/sales";
 import { useSession } from "@/lib/session";
@@ -174,6 +176,7 @@ function DispatchView({ dispatch: d, onChange, refresh }: { dispatch: Dispatch; 
             </section>
           ) : null}
           {!open && error ? <ErrorNotice error={error} /> : null}
+          <ShipmentCard dispatch={d} />
           <Details dispatch={d} canEdit={canManage && d.status !== "cancelled"} onSave={(body) => act("", body, "PATCH")} />
         </div>
       </div>
@@ -271,12 +274,35 @@ function Details({ dispatch: d, canEdit, onSave }: { dispatch: Dispatch; canEdit
         </dd>
       </dl>
       {d.notes ? <p style={{ whiteSpace: "pre-wrap" }}>{d.notes}</p> : null}
-      <p className="muted small">Transporter, vehicle, LR and delivery confirmation are recorded on the shipment (next release).</p>
       {canEdit ? (
         <button className="btn btn-secondary no-print" type="button" onClick={() => setEditing(true)}>
           Edit details
         </button>
       ) : null}
+    </section>
+  );
+}
+
+function ShipmentCard({ dispatch: d }: { dispatch: Dispatch }) {
+  const { can } = useSession();
+  const router = useRouter();
+  if (d.status !== "dispatched") return null;
+  return (
+    <section className="card stack-sm no-print">
+      <h2 className="section">Shipment</h2>
+      {d.shipment_id ? (
+        <p>
+          {can("logistics.shipments.read") ? <Link href={`/logistics/shipments/${d.shipment_id}`}>{d.shipment_number}</Link> : d.shipment_number}{" "}
+          {d.shipment_status ? <DBadge status={d.shipment_status} label={TRANSPORT_LABELS[d.shipment_status]} /> : null}
+        </p>
+      ) : can("logistics.shipments.manage") ? (
+        <>
+          <p className="muted small">Record the transporter and LR so the goods can be tracked and the customer asked to confirm delivery.</p>
+          <ShipmentForm dispatchId={d.id} onCreated={(s) => router.push(`/logistics/shipments/${s.id}`)} />
+        </>
+      ) : (
+        <p className="muted">No shipment registered yet.</p>
+      )}
     </section>
   );
 }

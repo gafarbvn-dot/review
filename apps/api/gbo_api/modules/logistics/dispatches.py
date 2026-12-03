@@ -642,6 +642,9 @@ def dispatches_out(session: Session, rows: list[Dispatch]) -> list[DispatchOut]:
     people = docs.people_for(
         session, *(d.created_by for d in rows), *(d.dispatched_by for d in rows)
     )
+    from gbo_api.modules.logistics.shipments import for_dispatches
+
+    shipments = for_dispatches(session, {d.id for d in rows})
     out = []
     for d in rows:
         order = orders[d.sales_order_id]
@@ -684,6 +687,9 @@ def dispatches_out(session: Session, rows: list[Dispatch]) -> list[DispatchOut]:
                 dispatched_by=people.get(d.dispatched_by) if d.dispatched_by else None,
                 cancelled_at=d.cancelled_at,
                 cancel_reason=d.cancel_reason,
+                shipment_id=shipments[d.id].id if d.id in shipments else None,
+                shipment_number=shipments[d.id].shipment_number if d.id in shipments else None,
+                shipment_status=shipments[d.id].status if d.id in shipments else None,
                 created_by=people.get(d.created_by) if d.created_by else None,
                 created_at=d.created_at,
                 updated_at=d.updated_at,

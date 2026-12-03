@@ -31,6 +31,12 @@ describe("visibleNav", () => {
     expect(logistics?.children?.map((c) => c.href)).toEqual(["/logistics/dispatches"]);
   });
 
+  it("lands people without dispatch access on shipments", () => {
+    const [logistics] = visibleNav(["logistics.view", "logistics.shipments.read"]);
+    expect(logistics?.children?.map((c) => c.href)).toEqual(["/logistics/shipments", "/logistics/claims"]);
+    expect(logistics?.href).toBe("/logistics/shipments");
+  });
+
   it("shows the approvals queue only to approvers", () => {
     const [sales] = visibleNav(["sales.view", "sales.quotations.read", "sales.orders.read"]);
     expect(sales?.children?.map((c) => c.href)).toEqual(["/sales/quotations", "/sales/orders"]);

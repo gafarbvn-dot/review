@@ -1,4 +1,4 @@
-"""Dispatches (phase 4a). Shipments, delivery confirmation, POD and claims come in 4b.
+"""Dispatches (phase 4a). Shipments, delivery confirmation, POD and claims are in delivery_router.
 
 Spec-defined paths follow OpenAPI v1.0; additions are proposals documented in
 docs/api/openapi-changes.md.
