@@ -84,6 +84,8 @@ set -a && . ./.env.local && set +a && uv run python -m gbo_worker
 
 When you ask a customer to confirm a delivery in development, the shipment page shows the customer's link so you can open it without a phone. Uploaded files are kept in `.data/files` (git-ignored).
 
+Manufacturing (phase 6a): approve a BOM (a second person), plan and release a production order, issue materials, complete it, record QC tests, then release the output batch (someone other than who completed it). See `docs/decisions/0010-manufacturing-qc-provisional-rules.md`.
+
 TallyPrime (phase 5): register a connector and a company under **Finance & Tally → Tally sync**, then run the connector against the made-up fixtures and relay the outbox to import. See `docs/runbooks/tally-connector.md`. Reading GBO's real Tally is not built yet (D13).
 
 Stop the embedded database with `uv run python scripts/dev_db.py --stop`.

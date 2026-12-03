@@ -19,6 +19,7 @@ from gbo_api.modules.inventory.router import router as inventory_router
 from gbo_api.modules.logistics.delivery_router import public_router as public_delivery_router
 from gbo_api.modules.logistics.delivery_router import router as delivery_router
 from gbo_api.modules.logistics.router import router as logistics_router
+from gbo_api.modules.manufacturing.router import router as manufacturing_router
 from gbo_api.modules.sales.router import router as sales_router
 from gbo_api.modules.tally.router import router as tally_router
 from gbo_api.shared.database import make_engine, make_sessionmaker
@@ -61,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sales_router,
         inventory_router,
         logistics_router,
+        manufacturing_router,
         delivery_router,
         files_router,
         tally_router,

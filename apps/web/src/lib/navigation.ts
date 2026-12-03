@@ -79,7 +79,19 @@ export const NAV_ITEMS: readonly NavItem[] = [
       { label: "Facilities", href: "/inventory/facilities", permission: "inventory.read" },
     ],
   },
-  { key: "manufacturing", label: "Manufacturing", href: "/m/manufacturing", permission: "manufacturing.view", phase: 6, built: false },
+  {
+    key: "manufacturing",
+    label: "Manufacturing",
+    href: "/manufacturing/orders",
+    permission: "manufacturing.view",
+    phase: 6,
+    built: true,
+    children: [
+      { label: "Production orders", href: "/manufacturing/orders", permission: "manufacturing.read" },
+      { label: "Bills of materials", href: "/manufacturing/boms", permission: "manufacturing.read" },
+      { label: "Batch quality", href: "/manufacturing/quality", permission: "manufacturing.read" },
+    ],
+  },
   {
     key: "logistics",
     label: "Dispatch & Logistics",

@@ -72,6 +72,10 @@ IMPLEMENTED_FROM_SPEC = {
     ("post", "/shipments/{}/pod"),
     ("post", "/shipments/{}/claims"),
     ("post", "/files/upload-intents"),
+    # Phase 6a
+    ("get", "/manufacturing/production-orders"),
+    ("post", "/manufacturing/production-orders"),
+    ("post", "/manufacturing/production-orders/{}/complete"),
     # Phase 5
     ("get", "/tally/sync-runs"),
     ("post", "/tally/sync-runs"),
@@ -80,6 +84,20 @@ IMPLEMENTED_FROM_SPEC = {
     ("post", "/tally/connector/jobs/{}/result"),
 }
 PROPOSED_ADDITIONS = {
+    # Phase 6a
+    ("get", "/manufacturing/boms"),
+    ("post", "/manufacturing/boms"),
+    ("get", "/manufacturing/boms/{}"),
+    ("patch", "/manufacturing/boms/{}"),
+    ("post", "/manufacturing/boms/{}/approve"),
+    ("post", "/manufacturing/boms/{}/retire"),
+    ("get", "/manufacturing/production-orders/{}"),
+    ("post", "/manufacturing/production-orders/{}/release"),
+    ("post", "/manufacturing/production-orders/{}/cancel"),
+    ("post", "/manufacturing/production-orders/{}/issue-materials"),
+    ("get", "/batches/{}/qc-tests"),
+    ("post", "/batches/{}/qc-tests"),
+    ("get", "/batches/{}/genealogy"),
     # Phase 5
     ("post", "/tally/connector/jobs/{}/batches"),
     ("get", "/tally/connectors"),

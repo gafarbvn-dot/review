@@ -29,6 +29,8 @@ DEV_EMPLOYEES = (
     ("DEV-WAREHOUSE", "Dev Warehouse Operator (fictional)", "warehouse_operator", "company"),
     ("DEV-DISPATCH", "Dev Dispatch Coordinator (fictional)", "dispatch_logistics", "company"),
     ("DEV-PRODMGR", "Dev Production Manager (fictional)", "production_manager", "company"),
+    # Manufacturing (phase 6a): approves BOMs and records QC tests; releases are by DEV-ADMIN.
+    ("DEV-TECH", "Dev Technical Reviewer (fictional)", "technical_reviewer", "company"),
 )
 
 # Fictional catalogue so quotations can be tried locally. Not GBO products or prices;
@@ -59,6 +61,7 @@ DEV_PRICE_LIST = "Dev general price list (fictional)"
 DEV_FACILITIES = (
     ("DEV-WH1", "Dev Test Warehouse One (fictional)", "warehouse"),
     ("DEV-WH2", "Dev Test Depot Two (fictional)", "warehouse"),
+    ("DEV-PLANT", "Dev Test Plant (fictional)", "manufacturing"),
 )
 DEV_BATCHES = (
     # (product sku, batch number, quality status, made days ago, expires in days or None)

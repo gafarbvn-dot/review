@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: phase 6a, manufacturing and quality control
+
+BOMs, production orders, QC tests and batch genealogy, on provisional rules (ADR 0010). Agronomy farms, cases and reviewed recommendations (phase 6b) wait for D14.
+
+### Added
+- Migration `0009`: variant-level BOMs with author and approver, production orders with output batch and who/when, material issues linked to the stock ledger, append-only QC tests, and five `manufacturing.*` permissions with draft grants.
+- API: BOM create, edit (draft), approve (never by the author) and retire; production orders plan, release, issue materials, complete (creates a `pending` output batch and posts `production_output`) and cancel; QC tests per batch; batch genealogy in both directions.
+- Release gate: a batch made in production can be released only with passing QC (latest result per parameter) and not by the person who completed its order. Batches from receipts are unaffected.
+- Web: Manufacturing module with Production orders, Bills of materials and Batch quality (tests, genealogy, release).
+- Docs: ADR 0010, role matrix rows and question 12, OpenAPI changes.
+
+### Not yet
+- Agronomy (6b); QC specifications per product (GBO has not supplied limits); by-products, scrap and partial completion; outbox events for production.
+
 ## Unreleased: phase 5, TallyPrime integration core
 
 The safe core only. Reading GBO's real TallyPrime is not built, and parsing, snapshots and reconciliation are provisional until the installation is inspected (D13). See `docs/decisions/0009-tally-integration-core.md`.

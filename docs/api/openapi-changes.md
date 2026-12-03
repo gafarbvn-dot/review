@@ -258,6 +258,42 @@ The safe core only. Parsing, snapshots and reconciliation are provisional until 
 - **`ConnectorJobResult.errors`** items are `{record_type?, external_record_key?, error_code, message}`. The result adds `control_totals: [{record_type, count, amount?}]`.
 - **`ConnectorHeartbeat.connector_id`** must be the credential's own connector (403 `CONNECTOR_MISMATCH`); diagnostics over 8 KB are replaced with `{truncated: true}`.
 
+## Phase 6a: manufacturing and quality control
+
+BOMs, production orders and QC tests. Agronomy (phase 6b) waits for D14. See `docs/decisions/0010-manufacturing-qc-provisional-rules.md`.
+
+### Implemented from the spec
+
+`GET /manufacturing/production-orders`, `POST /manufacturing/production-orders` and `POST /manufacturing/production-orders/{productionOrderId}/complete`.
+
+- `ProductionOrderCreate` takes `bom_id` (required, an approved BOM) instead of `product_id`: the BOM fixes the output variant. `planned_quantity` is in the variant's sales unit. The response adds `status`, `materials` (required and issued per BOM line), `issues`, `output_batch_id`/`output_batch_number`, `bom_version`, `facility_name` and `version`.
+- `ProductionCompletion` is `actual_output`, `batch_number`, `manufacture_date`, plus optional `expiry_date` and `notes`. It needs an `Idempotency-Key`, requires every BOM line to have material issued (409 `MATERIALS_NOT_ISSUED`) and returns the order (200). The output batch starts `pending`.
+- The order number is `PR/2026-27/000001`.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/manufacturing/boms` | `manufacturing.read` | Query `variant_id`, `status` (repeatable). |
+| POST | `/manufacturing/boms` | `manufacturing.boms.manage` | Body `{output_variant_id, output_quantity, items[{input_variant_id, quantity}], notes?}`. Creates a draft; versions are `v1`, `v2`… per output variant. |
+| GET | `/manufacturing/boms/{id}` | `manufacturing.read` | |
+| PATCH | `/manufacturing/boms/{id}` | `manufacturing.boms.manage` | `If-Match`. Draft only (409 `INVALID_STATUS`); `items` replaces all lines. |
+| POST | `/manufacturing/boms/{id}/approve` | `manufacturing.boms.approve` | `If-Match`. 409 `SELF_APPROVAL` for the author. |
+| POST | `/manufacturing/boms/{id}/retire` | `manufacturing.boms.manage` | `If-Match`. Body `{reason}`. Approved BOMs only. |
+| GET | `/manufacturing/production-orders/{id}` | `manufacturing.read` | With materials and issues; `ETag`. |
+| POST | `/manufacturing/production-orders/{id}/release` | `manufacturing.production.manage` | `If-Match`. 409 `BOM_NOT_APPROVED` if the BOM was retired. |
+| POST | `/manufacturing/production-orders/{id}/cancel` | `manufacturing.production.manage` | `If-Match`. Body `{reason}`. Planned or released only. |
+| POST | `/manufacturing/production-orders/{id}/issue-materials` | `manufacturing.production.manage` | `Idempotency-Key` required. Body `{lines[{bom_item_id, batch_id?, quantity, notes?}]}`. Posts `production_consumption` movements. 409 `INSUFFICIENT_STOCK`, `BATCH_NOT_USABLE`. |
+| GET | `/batches/{id}/qc-tests` | `manufacturing.read` | Tests (latest per parameter marked), `ready_for_release`, `blockers`. |
+| POST | `/batches/{id}/qc-tests` | `manufacturing.qc.record` | Body `{parameter, unit?, spec_min?, spec_max?, result_value?, result_text?, outcome, note?}`. 422 if the outcome contradicts a numeric result and its limits. Append-only. |
+| GET | `/batches/{id}/genealogy` | `manufacturing.read` | The order that made the batch, its input batches, and orders that used it as an input. |
+
+### Differences from the spec, for GBO to accept or change
+
+- **`POST /batches/{id}/quality`** (phase 4a) now returns 409 `QC_REQUIRED`, `QC_FAILED` or `SELF_RELEASE` when releasing a batch that came from a production order.
+- **Quantities** are per variant in the sales unit, so `ProductionOrder` carries `variant_id`/`sku` where the spec has `product_id`.
+- **Not built:** BOM-level QC specifications (limits are entered per test), by-products and scrap, partial completion, and agronomy endpoints (phase 6b).
+
 ## Not included yet
 
 - Browser OIDC sign-in (authorisation-code + PKCE). The API already validates OIDC bearer tokens; the browser flow waits on GBO choosing an identity provider.

@@ -33,6 +33,7 @@ from gbo_api.modules.inventory.schemas import (
     StockRow,
     TransferCreate,
 )
+from gbo_api.modules.manufacturing.gate import check_release
 from gbo_api.modules.sales import documents as docs
 from gbo_api.modules.sales.models import Product, ProductVariant
 from gbo_api.shared.concurrency import check_if_match
@@ -278,6 +279,8 @@ def set_quality(
     check_if_match(if_match, batch.row_version)
     if batch.quality_status == data.status:
         raise conflict(f"Batch is already {data.status}.", "INVALID_STATUS")
+    if data.status == "released":
+        check_release(session, batch.id, principal.employee_id)  # production batches need QC
     old = batch.quality_status
     batch.quality_status = data.status
     batch.quality_decided_by = principal.employee_id
