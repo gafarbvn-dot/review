@@ -22,8 +22,13 @@ describe("visibleNav", () => {
     expect(new Set(NAV_ITEMS.map((i) => i.key)).size).toBe(11);
   });
 
-  it("marks CRM, sales, products and Administration as built", () => {
-    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "sales", "products", "admin"]);
+  it("marks CRM, sales, products, inventory, logistics and Administration as built", () => {
+    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "sales", "products", "inventory", "logistics", "admin"]);
+  });
+
+  it("shows the dispatch queue only to people who manage dispatches", () => {
+    const [logistics] = visibleNav(["logistics.view", "logistics.dispatches.read"]);
+    expect(logistics?.children?.map((c) => c.href)).toEqual(["/logistics/dispatches"]);
   });
 
   it("shows the approvals queue only to approvers", () => {

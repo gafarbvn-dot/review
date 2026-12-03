@@ -39,8 +39,13 @@ Seeded development users (fictional, development only):
 | `DEV-SALESMGR` | Sales Manager | company: assigns leads, reviews duplicates, approves discounts |
 | `DEV-SALESMGR2` | Sales Manager | company: a second approver, because nobody can approve their own request |
 | `DEV-SALES` | Sales Executive | assigned records only: sees the leads and accounts they own |
+| `DEV-WAREHOUSE` | Warehouse Operator | company: receives and moves stock, registers batches, requests adjustments, plans dispatches |
+| `DEV-DISPATCH` | Dispatch / Logistics | company: plans and progresses dispatches |
+| `DEV-PRODMGR` | Production Manager | company: releases or quarantines batches and approves adjustments (not their own) |
 
 The seed also adds a fictional catalogue: `DEV-BIONPK` (1 litre and 5 litre variants, priced on "Dev general price list (fictional)") and `DEV-SOILMIX` (25 kg bag, deliberately unpriced so you can see the no-list-price approval). No GST rates are seeded; enter only rates GBO finance confirms. The seed creates no customers: add one under CRM & Customers before quoting.
+
+For inventory it adds two fictional facilities (`DEV-WH1`, `DEV-WH2`), batches `DEV-B-001` and `DEV-S-001` (released) and `DEV-B-002` (awaiting quality release, so it is on hand but not available), and opening stock. To try a dispatch, confirm an order for the 1 litre or 25 kg bag, then open Dispatch & Logistics → Ready to dispatch.
 
 ## Quick start without Docker
 

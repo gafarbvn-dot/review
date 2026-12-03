@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased: phase 4a, inventory and dispatch
+
+Rules that depend on open GBO decisions D8 and D9 are provisional defaults. See `docs/decisions/0007-inventory-dispatch-provisional-rules.md`.
+
+### Added
+- Migration `0006`:
+  - Stock movements carry the variant, a direction and a unit; batches carry quality decisions; dispatches carry dispatch and cancellation details; reservations link to dispatch lines.
+  - `logistics.dispatch_status_history` and `inventory.stock_adjustments` (never decided by the requester).
+  - Ten inventory and dispatch permissions with draft grants, and `inventory.view` for `finance` (see `docs/role-permission-matrix.md`).
+- Facilities, and batches that start "awaiting quality release". Only released, unexpired batches can be reserved or dispatched.
+- An append-only stock ledger. On hand, reserved and available are worked out from it per facility, variant and batch; concurrent requests for the same stock are serialised.
+- Receipts (with a required reference), transfers between facilities, and adjustments that someone other than the requester must approve.
+- Dispatches: planning one reserves the stock; picking, packed and ready are optional steps; marking it dispatched issues the stock and moves the order to part-fulfilled or fulfilled. A dispatch can be cancelled before it leaves, which releases its stock. An order with a live dispatch cannot be cancelled or amended. Held orders and quarantined or expired batches cannot be dispatched.
+- Part-fulfilled orders can be put on hold; releasing returns them to their earlier status.
+- Web: Stock, Batches, Stock ledger, Adjustments and Facilities under Inventory; Ready to dispatch, Dispatches, plan-a-dispatch and dispatch detail under Dispatch & Logistics; a Fulfilment section on the order page.
+- Dev seed: `DEV-WAREHOUSE`, `DEV-DISPATCH` and `DEV-PRODMGR`, two fictional facilities, three fictional batches (one awaiting release) and opening stock.
+
+### Not yet (phase 4b)
+- Shipments, tracking, the customer delivery-confirmation link, proof of delivery, claims and the WhatsApp adapter.
+
+### Verified
+- Backend: 143 tests, ruff and mypy clean; migration upgrade/downgrade and contract tests pass. The dev seed was run twice on a fresh database without duplicating stock.
+- Web: lint, type check, 47 unit tests and production build pass.
+- In the browser against the local stack: stock view with batch breakdown; plan a dispatch from the queue (only the released batch offered) → reserved → packed → dispatched; order shows part-fulfilled with 4 left; ledger shows the issue against the dispatch number; an adjustment request shows no approve button to its requester; no horizontal overflow at 375 px.
+
 ## Unreleased: phase 3, products and sales
 
 All sales rules that depend on open GBO decisions D1, D6 and D7 are provisional defaults. See `docs/decisions/0006-sales-provisional-rules.md`.

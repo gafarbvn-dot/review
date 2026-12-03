@@ -35,7 +35,7 @@ Rows are permissions, columns are roles. ✓ = granted.
 | `crm.view` — Open the CRM & Customers module | ✓ | ✓ | ✓ | ✓ |  |  |  |  | ✓ |  | ✓ | ✓ |
 | `sales.view` — Open the Sales & Orders module | ✓ | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  | ✓ | ✓ |
 | `products.view` — Open the Products & Pricing module | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ | ✓ | ✓ | ✓ |
-| `inventory.view` — Open the Inventory module | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  | ✓ |
+| `inventory.view` — Open the Inventory module | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  | ✓ |
 | `manufacturing.view` — Open the Manufacturing module | ✓ | ✓ |  |  |  |  | ✓ |  |  | ✓ |  | ✓ |
 | `logistics.view` — Open the Dispatch & Logistics module | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  | ✓ | ✓ |
 | `finance.view` — Open the Finance & Tally module | ✓ | ✓ |  |  |  |  |  | ✓ |  |  |  | ✓ |
@@ -66,14 +66,25 @@ Rows are permissions, columns are roles. ✓ = granted.
 | `sales.orders.amend` — Reopen confirmed sales orders to change prices or quantities | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
 | `sales.approvals.decide` — Approve or reject discounts and prices awaiting approval | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
 | `sales.approval_policy.manage` — Change the sales approval policy | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| `inventory.read` — View facilities, batches, stock levels and the stock ledger | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `inventory.facilities.manage` — Create and update facilities | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| `inventory.batches.manage` — Register batches | ✓ |  |  |  |  | ✓ | ✓ |  |  |  |  |  |
+| `inventory.batches.quality` — Release, quarantine or reject batches | ✓ |  |  |  |  |  | ✓ |  |  |  |  |  |
+| `inventory.stock.receive` — Record stock receipts (opening stock, goods received) | ✓ |  |  |  |  | ✓ | ✓ |  |  |  |  |  |
+| `inventory.stock.transfer` — Transfer stock between facilities | ✓ |  |  |  |  | ✓ |  |  |  |  |  |  |
+| `inventory.adjustments.request` — Request stock adjustments | ✓ |  |  |  |  | ✓ | ✓ |  |  |  |  |  |
+| `inventory.adjustments.approve` — Approve or reject stock adjustments | ✓ |  |  |  |  |  | ✓ | ✓ |  |  |  |  |
+| `logistics.dispatches.read` — View dispatches | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | ✓ |
+| `logistics.dispatches.manage` — Create, progress, dispatch and cancel dispatches | ✓ |  |  |  | ✓ | ✓ |  |  |  |  |  |  |
 
 ## Questions for GBO
 
 1. Is the role list right? Merge, split or rename any role.
 2. Should `executive` see Administration (read-only)? Currently no.
-3. Should `finance` see Inventory and Logistics for reconciliation? Currently no.
+3. Should `finance` see Inventory and Logistics for reconciliation? Since phase 4a `finance` opens Inventory (read-only, plus approving stock adjustments) but not Logistics.
 4. Which roles besides `super_admin` and `finance` must use MFA?
 5. Who besides `super_admin` may grant roles? Currently nobody: `admin.roles.assign` is granted only to `super_admin`. If GBO gives it to another role, that role still cannot grant or revoke `super_admin`, but could grant any other role, including ones with more access than its own. Tell us if grants should be limited further.
 6. CRM grants (phase 2): do the work permissions for `sales_executive` and `export_manager` look right? Should `agronomist`, `finance` and `dispatch_logistics` see customer accounts (currently read-only on accounts, no leads)? `executive` and `auditor` currently read both leads and accounts.
 7. Who may own leads and accounts? Currently anyone holding `crm.leads.manage`. Only `sales_manager` (and `super_admin`) may assign leads to others, change an account owner and review duplicates.
 8. Sales grants (phase 3): `sales_manager` decides approvals, amends confirmed orders and sets list prices; `sales_executive` and `export_manager` create and progress quotations and orders but cannot approve. Nobody may approve their own request. Should `finance` also amend orders or set prices? Should anyone other than `super_admin` change the approval policy (discount threshold)?
+9. Inventory and dispatch grants (phase 4a, ADR 0007): `warehouse_operator` registers batches, receives, transfers, requests adjustments and plans dispatches; `production_manager` also releases or quarantines batches and approves adjustments; `finance` approves adjustments; `dispatch_logistics` plans and progresses dispatches. Nobody approves their own adjustment. Should quality release sit with a separate QC role? Should `warehouse_operator` grants normally be limited to one facility (the API supports facility-scoped grants)? Should sales roles see stock levels (currently read-only, all facilities)?

@@ -109,6 +109,55 @@ Action endpoints accept an optional `If-Match` and return 412 on a stale version
 - **Added fields:** `version`, `revision`, `expired`, `needs_approval`, `approval_reasons`, `approval` (summary), line `list_price`, `tax_amount` and `approval_reasons`, quotation `customer_reference`, `sent_at`, `decided_at`, order `customer_po_number`, `internal_notes`, `quotation_number`.
 - **After confirmation** an order accepts only `requested_delivery_date`, `delivery_address_id` and `internal_notes` in `PATCH`; anything else returns 409 `AMENDMENT_REQUIRED`.
 
+## Phase 4a: inventory and dispatch
+
+Rules that depend on open GBO decisions D8 and D9 are provisional defaults. See `docs/decisions/0007-inventory-dispatch-provisional-rules.md`.
+
+### Implemented from the spec
+
+`GET /facilities`, `GET /inventory/availability`, `GET /batches`, `GET/POST /dispatches` and `GET /dispatches/{id}`. `test_inventory.py` checks that responses validate against the spec's `FacilityList`, `BatchPage`, `StockAvailability` and `DispatchPage` schemas.
+
+Not implemented, on purpose:
+
+- `POST /inventory/movements`. A free-form movement endpoint would let anyone with access post any quantity. Stock changes only through receipts, transfers, approved adjustments and dispatches (proposed below), each with its own permission and checks.
+- `POST /inventory/reservations`. Stock is reserved when a dispatch is created and released when it is cancelled (D8 default), so a separate reservation call is not needed yet.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/facilities` | `inventory.facilities.manage` (company-wide) | Code is stored upper-case. 409 `DUPLICATE_FACILITY`. |
+| PATCH | `/facilities/{id}` | `inventory.facilities.manage` (company-wide) | `If-Match`. Name, type, active. |
+| POST | `/batches` | `inventory.batches.manage` | Batch-tracked products only. Starts `pending`. 409 `DUPLICATE_BATCH` per product. |
+| GET | `/batches/{id}` | `inventory.read` | |
+| POST | `/batches/{id}/quality` | `inventory.batches.quality` | `If-Match`. Body `{status, note}` with `status` = `released`, `quarantined` or `rejected`; a note is required unless releasing. |
+| GET | `/inventory/stock` | `inventory.read` | Query `facility_id`, `product_id`, `variant_id`, `q`. On hand, reserved and available per facility and variant, with batches. |
+| GET | `/inventory/movements` | `inventory.read` | The ledger. Query `facility_id`, `variant_id`, `batch_id`, `movement_type`, `from_date`, `to_date`. |
+| POST | `/inventory/receipts` | `inventory.stock.receive` | Requires `Idempotency-Key`. Body `{facility_id, variant_id, batch_id?, quantity, reference, notes?}`; `reference` (GRN, supplier invoice, "Opening stock") is required. |
+| POST | `/inventory/transfers` | `inventory.stock.transfer` | Requires `Idempotency-Key`. Posts a `transfer_out` and a `transfer_in` together. Only free (unreserved) stock moves. |
+| GET | `/inventory/adjustments` | `inventory.read` | Query `status` (repeatable), `facility_id`. |
+| POST | `/inventory/adjustments` | `inventory.adjustments.request` | Optional `Idempotency-Key`. Body `{facility_id, variant_id, batch_id?, direction, quantity, reason}`. Nothing moves until approved. |
+| GET | `/inventory/adjustments/{id}` | `inventory.read` | |
+| POST | `/inventory/adjustments/{id}/decide` | `inventory.adjustments.approve` | `If-Match`. Body `{decision, note}`; a note is required to reject. Approval posts the movement. 403 `SELF_APPROVAL`. |
+| POST | `/inventory/adjustments/{id}/cancel` | `inventory.adjustments.request` | `If-Match`. The requester withdraws a pending request. |
+| PATCH | `/dispatches/{id}` | `logistics.dispatches.manage` | `If-Match`. Date, invoice reference, e-way bill, notes. After dispatch only the references and notes change. |
+| POST | `/dispatches/{id}/status` | `logistics.dispatches.manage` | `If-Match`. Body `{status}`: `picking`, `packed`, `ready` or `dispatched`; forward only, steps may be skipped. `dispatched` issues the stock and moves the order to `partially_fulfilled` or `fulfilled`. |
+| POST | `/dispatches/{id}/cancel` | `logistics.dispatches.manage` | `If-Match`. Body `{reason}`. Before dispatch only; releases the reservations. |
+| GET | `/dispatches/{id}/status-history` | `logistics.dispatches.read` | |
+| GET | `/sales-orders/{id}/fulfilment` | `sales.orders.read` | Per line: ordered, in open dispatches, dispatched, remaining. |
+| GET | `/dispatch-queue` | `logistics.dispatches.manage` | Confirmed, part-fulfilled and on-hold orders with what is left to dispatch, soonest requested delivery first. |
+
+Error codes: 409 `INSUFFICIENT_STOCK`, `EXCEEDS_ORDER_QUANTITY`, `ORDER_NOT_DISPATCHABLE`, `BATCH_NOT_USABLE`, `ORDER_HAS_DISPATCHES` (cancel or amend an order that has a dispatch that is not cancelled), `FACILITY_INACTIVE`, `INVALID_STATUS`.
+
+### Differences from the spec, for GBO to accept or change
+
+- **Quantities are per variant**, in the variant's sales unit (`Quantity{value, unit}`). Availability takes `variant_id` (or a `product_id` with a single variant).
+- **Movement types.** The spec's `dispatch`, `adjustment_in`, `production_output` and so on are returned; the database stores a type plus a direction (ADR 0007).
+- **DispatchCreate** takes `order_id`, `facility_id` and lines of `{order_item_id, batch_id, quantity}`. Transporter, vehicle, LR number and freight belong to the shipment and arrive in phase 4b.
+- **Dispatch statuses** are `planned`, `picking`, `packed`, `ready`, `dispatched` and `cancelled`.
+- **Added fields:** `version`, dispatch `order_number`, `organisation_name`, `facility_name`, `dispatched_at/by`, `cancel_reason`, line `reservation_status`; batch `expired` and quality decision fields; stock `reserved` and per-batch breakdown.
+- **Order holds.** A part-fulfilled order can be put on hold; releasing it returns it to the status it had before.
+
 ## Not included yet
 
 - Browser OIDC sign-in (authorisation-code + PKCE). The API already validates OIDC bearer tokens; the browser flow waits on GBO choosing an identity provider.

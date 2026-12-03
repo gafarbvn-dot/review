@@ -14,6 +14,8 @@ from gbo_api.modules.health.router import expected_migration_head
 from gbo_api.modules.health.router import router as health_router
 from gbo_api.modules.identity.authn import OidcVerifier
 from gbo_api.modules.identity.router import router as identity_router
+from gbo_api.modules.inventory.router import router as inventory_router
+from gbo_api.modules.logistics.router import router as logistics_router
 from gbo_api.modules.sales.router import router as sales_router
 from gbo_api.shared.database import make_engine, make_sessionmaker
 from gbo_api.shared.errors import install_error_handlers
@@ -53,6 +55,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         admin_router,
         crm_router,
         sales_router,
+        inventory_router,
+        logistics_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 
