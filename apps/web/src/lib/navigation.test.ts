@@ -22,8 +22,13 @@ describe("visibleNav", () => {
     expect(new Set(NAV_ITEMS.map((i) => i.key)).size).toBe(11);
   });
 
-  it("marks CRM (phase 2) and Administration (phase 1) as built", () => {
-    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "admin"]);
+  it("marks CRM, sales, products and Administration as built", () => {
+    expect(NAV_ITEMS.filter((i) => i.built).map((i) => i.key)).toEqual(["crm", "sales", "products", "admin"]);
+  });
+
+  it("shows the approvals queue only to approvers", () => {
+    const [sales] = visibleNav(["sales.view", "sales.quotations.read", "sales.orders.read"]);
+    expect(sales?.children?.map((c) => c.href)).toEqual(["/sales/quotations", "/sales/orders"]);
   });
 
   it("shows CRM sub-pages by their own permission", () => {

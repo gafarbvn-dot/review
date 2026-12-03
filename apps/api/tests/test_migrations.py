@@ -30,7 +30,7 @@ def test_upgrade_downgrade_upgrade_on_empty_database(
     command.upgrade(config, "head")  # upgrade path from the baseline
     engine = sa.create_engine(url)
     with engine.connect() as conn:
-        assert conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0004"
+        assert conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0005"
         tables = conn.execute(
             sa.text(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN "
@@ -38,8 +38,8 @@ def test_upgrade_downgrade_upgrade_on_empty_database(
             )
         ).scalar()
         # 64 baseline + idempotency_keys + outbox_messages + document_sequences
-        # + lead_duplicate_matches
-        assert tables == 68
+        # + lead_duplicate_matches + quotation_revisions + approval_requests + approval_policy
+        assert tables == 71
     engine.dispose()
 
 

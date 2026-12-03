@@ -1,8 +1,8 @@
 # Role and permission matrix (DRAFT)
 
-**Status: draft for GBO to confirm before pilot.** The role list is the build prompt's "suggested roles, to be confirmed by GBO" (section 7). The grants below are my proposal, seeded by migration `0003_reference_roles_permissions.py`; the CRM rows (phase 2) come from `0004_crm_slice.py`. The table is generated from those two files, so they match.
+**Status: draft for GBO to confirm before pilot.** The role list is the build prompt's "suggested roles, to be confirmed by GBO" (section 7). The grants below are my proposal, seeded by migration `0003_reference_roles_permissions.py`; the CRM rows (phase 2) come from `0004_crm_slice.py` and the products and sales rows (phase 3) from `0005_sales_slice.py`. The table is generated from those files, so they match.
 
-Phase 1 added module-level `*.view` permissions plus administration and audit permissions. Phase 2 added record-level CRM permissions. Later phases add their own (create quotation, approve price, post dispatch, and so on), each with its own row here.
+Phase 1 added module-level `*.view` permissions plus administration and audit permissions. Phase 2 added record-level CRM permissions. Phase 3 added product, pricing, quotation, order and approval permissions. Later phases add their own (create quotation, approve price, post dispatch, and so on), each with its own row here.
 
 Scopes: every grant is held at a scope: `company` (everything), `territory` (that territory and its children), `facility`, or `assigned_records` (only leads and accounts the person owns). Out-of-scope records answer 404, so their existence is not revealed. Module code decides which records a territory- or facility-scoped grant reaches. Administration and audit permissions only count when granted company-wide.
 
@@ -56,6 +56,16 @@ Rows are permissions, columns are roles. ✓ = granted.
 | `crm.leads.convert` — Convert qualified leads into customer accounts | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
 | `crm.duplicates.review` — Confirm or dismiss possible duplicate matches | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
 | `crm.territories.manage` — Create sales territories | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| `products.read` — View the product catalogue, variants and price lists | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `products.manage` — Create and update products, variants and categories | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| `products.pricing.manage` — Create price lists and set list prices | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
+| `sales.quotations.read` — View quotations and their revisions | ✓ | ✓ | ✓ | ✓ |  |  |  | ✓ |  |  | ✓ | ✓ |
+| `sales.quotations.manage` — Create, edit, submit and send quotations; record customer answers | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
+| `sales.orders.read` — View sales orders and their status history | ✓ | ✓ | ✓ | ✓ | ✓ |  |  | ✓ |  |  | ✓ | ✓ |
+| `sales.orders.manage` — Create, confirm, hold and cancel sales orders | ✓ |  | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |
+| `sales.orders.amend` — Reopen confirmed sales orders to change prices or quantities | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
+| `sales.approvals.decide` — Approve or reject discounts and prices awaiting approval | ✓ |  | ✓ |  |  |  |  |  |  |  |  |  |
+| `sales.approval_policy.manage` — Change the sales approval policy | ✓ |  |  |  |  |  |  |  |  |  |  |  |
 
 ## Questions for GBO
 
@@ -66,3 +76,4 @@ Rows are permissions, columns are roles. ✓ = granted.
 5. Who besides `super_admin` may grant roles? Currently nobody: `admin.roles.assign` is granted only to `super_admin`. If GBO gives it to another role, that role still cannot grant or revoke `super_admin`, but could grant any other role, including ones with more access than its own. Tell us if grants should be limited further.
 6. CRM grants (phase 2): do the work permissions for `sales_executive` and `export_manager` look right? Should `agronomist`, `finance` and `dispatch_logistics` see customer accounts (currently read-only on accounts, no leads)? `executive` and `auditor` currently read both leads and accounts.
 7. Who may own leads and accounts? Currently anyone holding `crm.leads.manage`. Only `sales_manager` (and `super_admin`) may assign leads to others, change an account owner and review duplicates.
+8. Sales grants (phase 3): `sales_manager` decides approvals, amends confirmed orders and sets list prices; `sales_executive` and `export_manager` create and progress quotations and orders but cannot approve. Nobody may approve their own request. Should `finance` also amend orders or set prices? Should anyone other than `super_admin` change the approval policy (discount threshold)?

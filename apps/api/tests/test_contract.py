@@ -40,6 +40,20 @@ IMPLEMENTED_FROM_SPEC = {
     ("get", "/leads/{}/activities"),
     ("post", "/leads/{}/activities"),
     ("post", "/leads/{}/convert"),
+    # Phase 3 - products and sales
+    ("get", "/products"),
+    ("post", "/products"),
+    ("get", "/products/{}"),
+    ("patch", "/products/{}"),
+    ("get", "/quotations"),
+    ("post", "/quotations"),
+    ("post", "/quotations/{}/submit"),
+    ("post", "/quotations/{}/convert-to-order"),
+    ("get", "/sales-orders"),
+    ("post", "/sales-orders"),
+    ("get", "/sales-orders/{}"),
+    ("patch", "/sales-orders/{}"),
+    ("post", "/sales-orders/{}/confirm"),
 }
 PROPOSED_ADDITIONS = {
     ("get", "/me"),
@@ -62,6 +76,35 @@ PROPOSED_ADDITIONS = {
     ("patch", "/contacts/{}"),
     ("post", "/leads/{}/duplicate-matches/{}/resolve"),
     ("post", "/leads/{}/duplicate-check"),
+    # Phase 3 - products and sales
+    ("get", "/product-categories"),
+    ("post", "/product-categories"),
+    ("post", "/products/{}/variants"),
+    ("patch", "/product-variants/{}"),
+    ("get", "/price-lists"),
+    ("post", "/price-lists"),
+    ("get", "/price-lists/{}"),
+    ("patch", "/price-lists/{}"),
+    ("put", "/price-lists/{}/items/{}"),
+    ("delete", "/price-lists/{}/items/{}"),
+    ("get", "/sellable-variants"),
+    ("get", "/quotations/{}"),
+    ("patch", "/quotations/{}"),
+    ("post", "/quotations/{}/send"),
+    ("post", "/quotations/{}/accept"),
+    ("post", "/quotations/{}/reject"),
+    ("post", "/quotations/{}/revise"),
+    ("get", "/quotations/{}/revisions"),
+    ("post", "/sales-orders/{}/hold"),
+    ("post", "/sales-orders/{}/release"),
+    ("post", "/sales-orders/{}/cancel"),
+    ("post", "/sales-orders/{}/amend"),
+    ("get", "/sales-orders/{}/status-history"),
+    ("get", "/approval-requests"),
+    ("get", "/approval-requests/{}"),
+    ("post", "/approval-requests/{}/decide"),
+    ("get", "/approval-policy"),
+    ("patch", "/approval-policy"),
 }
 
 
@@ -158,3 +201,49 @@ def test_crm_responses_match_spec(client: TestClient, seed: Seeder, spec: dict[s
     client.patch(f"/api/v1/leads/{lead_id}", json={"status": "qualified"}, headers=mgr)
     result = post(f"/leads/{lead_id}/convert", {"existing_organisation_id": org["id"]})
     validator(spec, "LeadConvertResult").validate(result)
+
+
+def test_sales_responses_match_spec(client: TestClient, seed: Seeder, spec: dict[str, Any]) -> None:
+    seed.employee("ADMIN", roles=("super_admin",))
+    seed.employee("MGR", roles=("sales_manager",))
+    admin, mgr = as_employee("ADMIN"), as_employee("MGR")
+
+    def post(path: str, body: Any, who: dict[str, str]) -> Any:
+        response = client.post(
+            f"/api/v1{path}", json=body, headers={**who, "Idempotency-Key": uuid.uuid4().hex}
+        )
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    product = post(
+        "/products", {"sku": "CT-1", "name": "Contract product", "base_unit": "kg"}, admin
+    )
+    validator(spec, "Product").validate(product)
+    variant = post(
+        f"/products/{product['id']}/variants",
+        {"sku": "CT-1-5", "name": "5 kg", "sales_unit": "bag"},
+        admin,
+    )
+    validator(spec, "Product").validate(
+        client.get(f"/api/v1/products/{product['id']}", headers=mgr).json()
+    )
+    validator(spec, "ProductPage").validate(client.get("/api/v1/products", headers=mgr).json())
+    org = post("/organisations", {"name": "Contract Sales Co", "organisation_type": "dealer"}, mgr)
+    items = [
+        {
+            "variant_id": variant["id"],
+            "quantity": {"value": "2", "unit": "bag"},
+            "unit_price": {"amount": "10.50", "currency": "INR"},
+        }
+    ]
+    quotation = post("/quotations", {"organisation_id": org["id"], "items": items}, mgr)
+    validator(spec, "Quotation").validate(quotation)
+    validator(spec, "QuotationPage").validate(client.get("/api/v1/quotations", headers=mgr).json())
+    order = post("/sales-orders", {"organisation_id": org["id"], "items": items}, mgr)
+    validator(spec, "SalesOrder").validate(order)
+    validator(spec, "SalesOrder").validate(
+        client.get(f"/api/v1/sales-orders/{order['id']}", headers=mgr).json()
+    )
+    validator(spec, "SalesOrderPage").validate(
+        client.get("/api/v1/sales-orders", headers=mgr).json()
+    )

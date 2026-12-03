@@ -59,8 +59,6 @@ _AUDITED = (
 )
 # Sections of the customer 360 that later phases fill in (build prompt section 8B).
 NOT_YET_AVAILABLE = [
-    "quotations and orders (phase 3)",
-    "pricing and terms (phase 3)",
     "dispatches, shipments, delivery confirmations and POD (phase 4)",
     "Tally invoices, receipts and outstanding (phase 5)",
     "claims and support cases, farmer and farm records (phase 6)",

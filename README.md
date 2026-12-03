@@ -36,8 +36,11 @@ Seeded development users (fictional, development only):
 |---|---|---|
 | `DEV-ADMIN` | Super Admin | company |
 | `DEV-AUDITOR` | Auditor | company |
-| `DEV-SALESMGR` | Sales Manager | company: assigns leads, reviews duplicates |
+| `DEV-SALESMGR` | Sales Manager | company: assigns leads, reviews duplicates, approves discounts |
+| `DEV-SALESMGR2` | Sales Manager | company: a second approver, because nobody can approve their own request |
 | `DEV-SALES` | Sales Executive | assigned records only: sees the leads and accounts they own |
+
+The seed also adds a fictional catalogue: `DEV-BIONPK` (1 litre and 5 litre variants, priced on "Dev general price list (fictional)") and `DEV-SOILMIX` (25 kg bag, deliberately unpriced so you can see the no-list-price approval). No GST rates are seeded; enter only rates GBO finance confirms. The seed creates no customers: add one under CRM & Customers before quoting.
 
 ## Quick start without Docker
 

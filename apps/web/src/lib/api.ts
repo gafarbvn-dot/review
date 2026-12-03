@@ -57,7 +57,7 @@ export function setDevEmployeeCode(code: string | null): void {
 }
 
 export type ApiOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   idempotencyKey?: string;
   ifMatch?: string;

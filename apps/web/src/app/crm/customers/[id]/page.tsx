@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { LeadTable, useAssignees } from "@/components/Crm";
+import { CustomerSales } from "@/components/CustomerSales";
 import { ErrorNotice, Loading, NoAccess } from "@/components/States";
 import { ApiError, api } from "@/lib/api";
 import {
@@ -90,6 +91,7 @@ export default function CustomerPage() {
             <h2 className="section">Leads</h2>
             {leads.length ? <LeadTable leads={leads} showFollowUp={false} /> : <p className="muted">No leads linked.</p>}
           </section>
+          <CustomerSales organisationId={org.id} blocked={org.status === "blocked" || org.status === "inactive"} />
           <section className="card">
             <h2 className="section">Activity</h2>
             {activities.length ? (

@@ -14,6 +14,7 @@ from gbo_api.modules.health.router import expected_migration_head
 from gbo_api.modules.health.router import router as health_router
 from gbo_api.modules.identity.authn import OidcVerifier
 from gbo_api.modules.identity.router import router as identity_router
+from gbo_api.modules.sales.router import router as sales_router
 from gbo_api.shared.database import make_engine, make_sessionmaker
 from gbo_api.shared.errors import install_error_handlers
 from gbo_api.shared.observability import RequestContextMiddleware, configure_logging
@@ -45,7 +46,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
-    for router in (health_router, identity_router, audit_router, admin_router, crm_router):
+    for router in (
+        health_router,
+        identity_router,
+        audit_router,
+        admin_router,
+        crm_router,
+        sales_router,
+    ):
         app.include_router(router, prefix=API_PREFIX)
 
     if settings.auth_mode is AuthMode.dev:

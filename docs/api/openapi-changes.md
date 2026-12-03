@@ -57,6 +57,58 @@ Every write and every denied sign-in (unmapped identity, inactive employee, miss
 - **Organisation types** are the union of the SQL and API lists (D3). Contacts gain `preferred_language` (`en`, `hi`, `gu`).
 - **`product_interest`** on leads is not stored yet. It needs the product catalogue from phase 3.
 
+## Phase 3: products and sales
+
+All sales rules that depend on open GBO decisions D1, D6 and D7 are provisional defaults. See `docs/decisions/0006-sales-provisional-rules.md`.
+
+### Implemented from the spec
+
+`GET/POST /products`, `GET/PATCH /products/{id}`, `GET/POST /quotations`, `GET/PATCH /quotations/{id}`, `POST /quotations/{id}/submit`, `POST /quotations/{id}/convert-to-order`, `GET/POST /sales-orders` and `GET/PATCH /sales-orders/{id}`. `test_contract.py` checks that responses validate against the spec's `Product`, `ProductPage`, `Quotation`, `QuotationPage`, `SalesOrder` and `SalesOrderPage` schemas.
+
+### Proposed additions
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/product-categories` | `products.read` | |
+| POST | `/product-categories` | `products.manage` | Optional `Idempotency-Key`. |
+| POST | `/products/{id}/variants` | `products.manage` | Optional `Idempotency-Key`. 409 `DUPLICATE_SKU` across products and variants. |
+| PATCH | `/product-variants/{id}` | `products.manage` | `If-Match`. |
+| GET | `/price-lists` | `products.read` | |
+| POST | `/price-lists` | `products.pricing.manage` | Optional `Idempotency-Key`. Optional `customer_type` limits the list to one organisation type. |
+| GET | `/price-lists/{id}` | `products.read` | With its prices. |
+| PATCH | `/price-lists/{id}` | `products.pricing.manage` | `If-Match`. Name, dates, active. |
+| PUT | `/price-lists/{id}/items/{variant_id}` | `products.pricing.manage` | Body `{unit_price}`. Sets or replaces a list price. |
+| DELETE | `/price-lists/{id}/items/{variant_id}` | `products.pricing.manage` | |
+| GET | `/sellable-variants` | `sales.quotations.manage` or `sales.orders.manage` | Query `organisation_id`, `currency`, `q`. Active variants with the customer's list price and the product's GST rate, for the line editor. |
+| POST | `/quotations/{id}/send` | `sales.quotations.manage` | Body `{note?}`. Records that it was sent; nothing is sent to the customer. |
+| POST | `/quotations/{id}/accept` | `sales.quotations.manage` | Body `{customer_reference?, note?}`. |
+| POST | `/quotations/{id}/reject` | `sales.quotations.manage` | Body `{reason}`. The customer declined. |
+| POST | `/quotations/{id}/revise` | `sales.quotations.manage` | Body `{reason}`. Freezes the current revision and returns to draft. |
+| GET | `/quotations/{id}/revisions` | `sales.quotations.read` | Frozen earlier revisions. |
+| POST | `/sales-orders/{id}/confirm` | `sales.orders.manage` | Goes to `pending_approval` if a line needs approval, otherwise `confirmed`. |
+| POST | `/sales-orders/{id}/hold`, `/cancel` | `sales.orders.manage` | Body `{reason}`. |
+| POST | `/sales-orders/{id}/release` | `sales.orders.manage` | |
+| POST | `/sales-orders/{id}/amend` | `sales.orders.amend` | Body `{reason}`. Confirmed or on-hold order returns to draft. |
+| GET | `/sales-orders/{id}/status-history` | `sales.orders.read` | |
+| GET | `/approval-requests` | `sales.approvals.decide` | Query `status` (repeatable), `document_type`. |
+| GET | `/approval-requests/{id}` | `sales.approvals.decide` | |
+| POST | `/approval-requests/{id}/decide` | `sales.approvals.decide` | Body `{decision, note}` with `decision` = `approve` or `reject`; a note is required to reject. 403 `SELF_APPROVAL`. |
+| GET | `/approval-policy` | any sales read or approval permission | |
+| PATCH | `/approval-policy` | `sales.approval_policy.manage` | `If-Match`. `discount_free_limit_percent`, `require_approval_without_list_price`. |
+
+Action endpoints accept an optional `If-Match` and return 412 on a stale version. `POST /quotations`, `POST /sales-orders` and `POST /quotations/{id}/convert-to-order` require `Idempotency-Key`.
+
+### Differences from the spec, for GBO to accept or change
+
+- **Lines take `variant_id`, not `product_id`** (D1: sell at variant level). Responses carry both.
+- **Product type.** The API's `product_type` is the commercial class (fertilizer, biostimulant, …). The SQL column of that name holds the stock nature and is exposed as `stock_type`.
+- **Statuses.** The SQL status lists are used. A quotation's `submitted` is `pending_approval`; quotation expiry is an `expired` flag, not a stored status (ADR 0006).
+- **`discount_percent`** is a JSON number in responses, as in the spec; it is accepted as a number or decimal string.
+- **Money** is a decimal string inside `Money{amount, currency}`, and quantities are `Quantity{value, unit}`.
+- **Tax.** `tax_code` is not supported. Each line copies the product's GST rate (D7). Lines with no rate add no tax and are counted in `lines_without_tax_rate`; the Tally invoice remains the tax document.
+- **Added fields:** `version`, `revision`, `expired`, `needs_approval`, `approval_reasons`, `approval` (summary), line `list_price`, `tax_amount` and `approval_reasons`, quotation `customer_reference`, `sent_at`, `decided_at`, order `customer_po_number`, `internal_notes`, `quotation_number`.
+- **After confirmation** an order accepts only `requested_delivery_date`, `delivery_address_id` and `internal_notes` in `PATCH`; anything else returns 409 `AMENDMENT_REQUIRED`.
+
 ## Not included yet
 
 - Browser OIDC sign-in (authorisation-code + PKCE). The API already validates OIDC bearer tokens; the browser flow waits on GBO choosing an identity provider.

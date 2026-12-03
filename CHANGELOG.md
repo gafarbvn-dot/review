@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased: phase 3, products and sales
+
+All sales rules that depend on open GBO decisions D1, D6 and D7 are provisional defaults. See `docs/decisions/0006-sales-provisional-rules.md`.
+
+### Added
+- Migration `0005`:
+  - Product class, description and GST rate; variant sales unit; price-list customer type.
+  - Quotation revisions, terms and customer-answer fields; line numbers, units, list price, discount and tax amount on quotation and order lines.
+  - `sales.quotation_revisions`, `sales.approval_requests` (one pending request per document, never decided by its requester) and a one-row `sales.approval_policy`.
+  - Ten product and sales permissions with draft grants (see `docs/role-permission-matrix.md`).
+- Product catalogue: products, categories and pack variants, with SKUs unique across both. Changing a GST rate affects new lines only.
+- Price lists per currency, optionally per customer type. The customer's type beats a general list; then the latest start date wins.
+- Quotations: draft, submit, approval, record as sent, record the customer's acceptance or refusal, revise (earlier revisions frozen), and convert to a sales order. Expired quotations are flagged and blocked.
+- Sales orders: from an accepted quotation or entered directly; confirm, hold, release, cancel and amend, with a full status history. After confirmation only the delivery date, delivery address and internal notes can change without an amendment.
+- Approvals: a discount above the free limit (default 0%), a price below list, or a line with no list price sends the document to a manager. Nobody can approve their own request. Lines carried unchanged from an approved quotation are not re-approved on the order. The threshold is configurable.
+- Money is decimal throughout; line totals round half-up to 2 places; GST is indicative and the Tally invoice stays the tax document.
+- Web: Quotations, Orders and Approvals under Sales & Orders; Catalogue and Price lists under Products & Pricing; quotations and orders on the customer 360 page with "New quotation" and "New order" shortcuts; print styles.
+- Dev seed: `DEV-SALESMGR2` (second approver) and a fictional catalogue and price list.
+
+### Verified
+- Backend: 140 tests, ruff and mypy clean; migration upgrade/downgrade and contract tests pass.
+- Web: lint, type check, 39 unit tests and production build pass.
+- In the browser against the local stack: quotation with a discount → blocked self-approval → approval by a second manager → sent → accepted → converted → confirmed → hold → release; price list editing; variant editing; customer 360 sections; no horizontal overflow at 375 px.
+
 ## Unreleased: pre-pilot fixes
 
 ### Added
