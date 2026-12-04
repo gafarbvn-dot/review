@@ -20,5 +20,7 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   // Dashboard values are kept on deploy instead of being wiped by this file.
-  "keep_vars": true
+  "keep_vars": true,
+  // Not secret: the API address. GBO_PROXY_SECRET stays a dashboard secret.
+  "vars": { "GBO_API_INTERNAL_URL": "https://gbo-ip-api.onrender.com" }
 }
