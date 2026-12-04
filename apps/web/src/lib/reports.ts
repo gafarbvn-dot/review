@@ -26,6 +26,33 @@ export type Dashboard = {
 };
 export type ReportInfo = { key: string; title: string; description: string; filters: string[] };
 
+export type Check = {
+  key: string;
+  title: string;
+  compares: string;
+  section: string;
+  status: "ok" | "attention";
+  exception_count: number;
+  examples: string[];
+};
+export type Reconciliation = {
+  as_of: string;
+  from_date: string;
+  to_date: string;
+  facility_id?: string;
+  checks: Check[];
+  omitted_sections: string[];
+  status_note: string;
+};
+
+/** One-line headline for the checks card: how many need attention, from the checks themselves. */
+export function checksHeadline(checks: Check[]): string {
+  if (checks.length === 0) return "No checks apply to your access.";
+  const flagged = checks.filter((c) => c.status === "attention").length;
+  const noun = checks.length === 1 ? "check" : "checks";
+  return flagged === 0 ? `All ${checks.length} ${noun} passed.` : `${flagged} of ${checks.length} ${noun} need attention.`;
+}
+
 export type Period = { from: string; to: string; facility?: string };
 
 function isoDate(date: Date): string {

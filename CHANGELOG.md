@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: phase 7, third slice (data checks)
+
+Read-only, no migration, no new permissions (ADR 0012, "Third slice").
+
+### Added
+- API: `GET /intelligence/reconciliation`: integrity checks on operational data (negative stock, reservations above stock, completed production without an output batch, released production batches without a passing QC test, delivered shipments with no dispatch items, and dashboard-versus-CSV row counts for sales, production and agronomy). Each check shows status, exception count and up to 20 record numbers. Shown per module access; not a Tally reconciliation; no GBO thresholds.
+- Web: a "Data checks" card on the Command Centre.
+
 ## Unreleased: phase 7, second slice (more exports and drill-down)
 
 Read-only, no migration, no new permissions; still on draft definitions (ADR 0012, "Second slice").

@@ -74,3 +74,13 @@ Still read-only, no migration, no new permission, and nothing that sends or reac
 - **Export history needs no new endpoint.** Exports are audit rows (entity `reports.exports`), already searchable at `GET /admin/audit-events` with `audit.read`. The Reports page links to the audit log for people who hold it.
 
 Left out on purpose: April to March fiscal-year presets (GBO has not said whether to follow them; question above), per-facility figures for facility-scoped managers, saved filters, scheduled or emailed reports, background jobs for large extracts, marketing and export-management features, AI features.
+
+## Third slice (4 December 2026)
+
+Still read-only, no migration, no new permission. Helps management judge data freshness and consistency without any GBO decision.
+
+- **`GET /intelligence/reconciliation`** (`command_centre.view`). Each check carries `key`, `title`, `compares`, `section`, `status` (`ok` or `attention`), `exception_count` and up to 20 example record numbers (order, production, batch, shipment numbers or facility/SKU/batch codes; never customer, farmer or free-text details). The response has `as_of` and a note that these are **integrity checks on operational data, not a Tally reconciliation** (Tally stays the book of record; phase 5 is provisional, ADR 0009). A check appears only if the person holds that module's view permission company-wide (same rule as the dashboard sections); other areas are named in `omitted_sections`.
+- **Checks**: negative on-hand balance per facility, variant and batch; active reservations above on-hand; production orders completed with no output batch; released production batches with no passing QC test; delivered shipments whose dispatch has no items; and, for sales, production and agronomy, the dashboard headline count against the row count of the matching CSV export for the same filters (the same service functions are reused, nothing is re-queried differently). Any exception counts: no GBO thresholds are used.
+- **Skipped on purpose**: order totals (`grand_total = subtotal + tax_total`) are already enforced by a database check constraint, so a check could never fire. Stock, dispatch and expiry sections have no one-to-one export row count, so they have no consistency check.
+- **Web**: a "Data checks" card below the sections on the Command Centre, following the same period and facility filters.
+

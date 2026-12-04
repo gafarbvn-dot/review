@@ -7,7 +7,7 @@ import { Empty, ErrorNotice, Loading } from "@/components/States";
 import { ApiError, api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { type Dashboard, type DashboardSection, type Downloaded, type Period, type ReportInfo, DRILL_DOWN, PRESET_DAYS, defaultPeriod, downloadReport, periodProblem, periodQuery } from "@/lib/reports";
+import { type Check, type Dashboard, type Reconciliation, type DashboardSection, type Downloaded, type Period, type ReportInfo, DRILL_DOWN, PRESET_DAYS, checksHeadline, defaultPeriod, downloadReport, periodProblem, periodQuery } from "@/lib/reports";
 
 type Facility = { id: string; code: string; name: string };
 
@@ -204,6 +204,76 @@ export function DashboardView({ data, period }: { data: Dashboard; period: Perio
   );
 }
 
+function CheckRow({ check }: { check: Check }) {
+  return (
+    <tr>
+      <td>
+        <strong>{check.title}</strong>
+        <p className="muted small">{check.compares}</p>
+      </td>
+      <td>{check.status === "ok" ? "OK" : "Needs attention"}</td>
+      <td className="num">{check.exception_count}</td>
+      <td className="small">{check.examples.length > 0 ? check.examples.join(", ") : "None"}</td>
+    </tr>
+  );
+}
+
+export function DataChecks({ period }: { period: Period }) {
+  const [state, setState] = useState<{ status: "loading" } | { status: "error"; error: ApiError } | { status: "ok"; data: Reconciliation }>({ status: "loading" });
+  const key = JSON.stringify(period);
+  const load = useCallback(async () => {
+    setState({ status: "loading" });
+    try {
+      const { data } = await api<Reconciliation>("/intelligence/reconciliation", { query: periodQuery(JSON.parse(key) as Period) });
+      setState({ status: "ok", data });
+    } catch (error) {
+      if (error instanceof ApiError) setState({ status: "error", error });
+      else throw error;
+    }
+  }, [key]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+  return (
+    <section className="card stack" aria-labelledby="sec-data-checks">
+      <h2 id="sec-data-checks">Data checks</h2>
+      {state.status === "loading" ? <Loading /> : null}
+      {state.status === "error" ? <ErrorNotice error={state.error} onRetry={() => void load()} /> : null}
+      {state.status === "ok" ? (
+        <>
+          <p className="muted small">{state.data.status_note}</p>
+          <p role="status">
+            <strong>{checksHeadline(state.data.checks)}</strong> As of {formatDateTime(state.data.as_of)}.
+          </p>
+          {state.data.checks.length > 0 ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Check</th>
+                    <th>Result</th>
+                    <th className="num">Exceptions</th>
+                    <th>Examples (numbers only, up to 20)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.data.checks.map((c) => (
+                    <CheckRow key={c.key} check={c} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {state.data.omitted_sections.length > 0 ? (
+            <p className="muted small">Checks for these areas are not shown because you do not have company-wide access: {state.data.omitted_sections.join(", ")}.</p>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export function CommandCentre() {
   const [period, setPeriod] = useState<Period>(() => defaultPeriod());
   const { state, refresh } = useDashboard(period);
@@ -219,6 +289,7 @@ export function CommandCentre() {
       {state.status === "loading" ? <Loading /> : null}
       {state.status === "error" ? <ErrorNotice error={state.error} onRetry={() => void refresh()} /> : null}
       {state.status === "ok" ? <DashboardView data={state.data} period={period} /> : null}
+      {state.status === "ok" ? <DataChecks period={period} /> : null}
     </>
   );
 }

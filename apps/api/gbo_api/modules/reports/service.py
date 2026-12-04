@@ -26,13 +26,21 @@ from gbo_api.modules.crm.models import Organisation
 from gbo_api.modules.identity.principal import Principal
 from gbo_api.modules.inventory import stock
 from gbo_api.modules.inventory.models import Batch, Facility, StockMovement
-from gbo_api.modules.logistics.models import DeliveryClaim, Dispatch, LogisticsIssue, Shipment
+from gbo_api.modules.logistics.models import (
+    DeliveryClaim,
+    Dispatch,
+    DispatchItem,
+    LogisticsIssue,
+    Shipment,
+)
 from gbo_api.modules.manufacturing.models import ProductionOrder, QcTest
 from gbo_api.modules.reports.schemas import (
     Breakdown,
     BreakdownRow,
+    CheckResult,
     Dashboard,
     Kpi,
+    Reconciliation,
     ReportInfo,
     Section,
 )
@@ -808,4 +816,231 @@ def export_csv(session: Session, principal: Principal, report: str, f: Filters) 
         filename=f"gbo-{report}-{now.strftime('%Y%m%d-%H%M')}.csv",
         rows=len(rows),
         truncated=truncated,
+    )
+
+
+# --- reconciliation checks (read-only integrity checks, no GBO thresholds) --------------------
+EXAMPLE_LIMIT = 20
+CHECKS_NOTE = (
+    "Integrity checks on operational data: they compare records with each other and the "
+    "dashboard with the CSV exports. They are not a Tally reconciliation (Tally is the book of "
+    "record; the Tally connection is provisional, ADR 0009 and 0012). Checks run live and carry "
+    "no GBO thresholds: any exception counts."
+)
+
+
+def _result(
+    key: str, title: str, compares: str, section: str, count: int, examples: list[str]
+) -> CheckResult:
+    return CheckResult(
+        key=key,
+        title=title,
+        compares=compares,
+        section=section,
+        status="attention" if count else "ok",
+        exception_count=count,
+        examples=sorted(examples)[:EXAMPLE_LIMIT],
+    )
+
+
+def _numbers(session: Session, query: Select[Any]) -> tuple[int, list[str]]:
+    """Total matching rows and the first few numbers, from one query on a number column."""
+    numbers = [str(n) for n in session.scalars(query.order_by(None))]
+    return len(numbers), numbers
+
+
+def _stock_labels(session: Session, rows: list[Any]) -> list[str]:
+    facilities = {x.id: x.facility_code for x in session.scalars(select(Facility))}
+    variants = {x.id: x.sku for x in session.scalars(select(ProductVariant))}
+    batches = {x.id: x.batch_number for x in session.scalars(select(Batch))}
+    labels = []
+    for b in rows:
+        parts = [facilities.get(b.facility_id, ""), variants.get(b.variant_id, "")]
+        if b.batch_id:
+            parts.append(batches.get(b.batch_id, ""))
+        labels.append(" / ".join(parts))
+    return labels
+
+
+def _negative_stock(session: Session) -> CheckResult:
+    bad = [b for b in stock.balances(session, []) if b.on_hand < 0]
+    return _result(
+        "negative_stock",
+        "No negative stock",
+        "Every facility, variant and batch on-hand balance against zero.",
+        "stock",
+        len(bad),
+        _stock_labels(session, bad),
+    )
+
+
+def _reservations_over_stock(session: Session) -> CheckResult:
+    bad = [b for b in stock.balances(session, []) if b.reserved > 0 and b.reserved > b.on_hand]
+    return _result(
+        "reservations_over_stock",
+        "Reservations within stock",
+        "Active reservations against on-hand stock for each facility, variant and batch.",
+        "stock",
+        len(bad),
+        _stock_labels(session, bad),
+    )
+
+
+def _completed_without_batch(session: Session) -> CheckResult:
+    query = select(ProductionOrder.production_number).where(
+        ProductionOrder.status == "completed", ProductionOrder.output_batch_id.is_(None)
+    )
+    count, numbers = _numbers(session, query)
+    return _result(
+        "completed_without_batch",
+        "Completed production has an output batch",
+        "Production orders marked completed against whether an output batch is recorded.",
+        "production",
+        count,
+        numbers,
+    )
+
+
+def _released_without_qc(session: Session) -> CheckResult:
+    passed = select(QcTest.batch_id).where(QcTest.outcome == "pass")
+    query = select(Batch.batch_number).where(
+        Batch.quality_status == "released",
+        Batch.id.in_(
+            select(ProductionOrder.output_batch_id).where(
+                ProductionOrder.output_batch_id.is_not(None)
+            )
+        ),
+        Batch.id.not_in(passed),
+    )
+    count, numbers = _numbers(session, query)
+    return _result(
+        "released_without_qc",
+        "Released production batches have a passing QC test",
+        "Batches made in production and released, against recorded QC tests with a pass outcome.",
+        "production",
+        count,
+        numbers,
+    )
+
+
+def _delivered_without_items(session: Session) -> CheckResult:
+    has_items = select(DispatchItem.dispatch_id)
+    query = select(Shipment.shipment_number).where(
+        Shipment.status == "delivered", Shipment.dispatch_id.not_in(has_items)
+    )
+    count, numbers = _numbers(session, query)
+    return _result(
+        "delivered_without_items",
+        "Delivered shipments have dispatched items",
+        "Shipments marked delivered against the items on their dispatch.",
+        "dispatch",
+        count,
+        numbers,
+    )
+
+
+def _consistency(
+    key: str, title: str, section: str, report: str, headline: str, total: int, rows: int
+) -> CheckResult:
+    """The dashboard headline against the number of rows its CSV export would hold."""
+    shown = min(total, EXPORT_ROW_LIMIT + 1)  # exports stop one row past the limit
+    count = abs(shown - rows)
+    return _result(
+        key,
+        title,
+        f"{headline} on the dashboard ({total}) against the rows of the {report} export ({rows}), same filters.",
+        section,
+        count,
+        [],
+    )
+
+
+def _sales_consistency(session: Session, f: Filters, now: datetime) -> CheckResult:
+    sec = _sales(session, f, now)
+    total = sum(r.count for r in sec.breakdowns[0].rows)
+    rows = len(_sales_rows(session, f)[1])
+    return _consistency(
+        "sales_dashboard_vs_export",
+        "Sales dashboard matches its export",
+        "sales",
+        "sales-orders",
+        "Orders in period (all statuses)",
+        total,
+        rows,
+    )
+
+
+def _production_consistency(session: Session, f: Filters, now: datetime) -> CheckResult:
+    sec = _production(session, f, now)
+    total = sum(r.count for r in sec.breakdowns[0].rows)
+    rows = len(_production_rows(session, f)[1])
+    return _consistency(
+        "production_dashboard_vs_export",
+        "Production dashboard matches its export",
+        "production",
+        "production",
+        "Production orders created in period",
+        total,
+        rows,
+    )
+
+
+def _agronomy_consistency(session: Session, f: Filters, now: datetime) -> CheckResult:
+    sec = _agronomy(session, f, now)
+    total = int(kpi_value(sec, "pending_review"))
+    rows = len(_agronomy_rows(session, f)[1])
+    return _consistency(
+        "agronomy_dashboard_vs_export",
+        "Agronomy queue matches its export",
+        "agronomy",
+        "agronomy-review",
+        "Recommendations awaiting review",
+        total,
+        rows,
+    )
+
+
+def kpi_value(sec: Section, key: str) -> str:
+    return next(k.value for k in sec.kpis if k.key == key)
+
+
+_CHECKS: list[Callable[..., CheckResult]] = [
+    _negative_stock,
+    _reservations_over_stock,
+    _completed_without_batch,
+    _released_without_qc,
+    _delivered_without_items,
+    _sales_consistency,
+    _production_consistency,
+    _agronomy_consistency,
+]
+_CHECK_SECTION = {
+    _negative_stock: "stock",
+    _reservations_over_stock: "stock",
+    _completed_without_batch: "production",
+    _released_without_qc: "production",
+    _delivered_without_items: "dispatch",
+    _sales_consistency: "sales",
+    _production_consistency: "production",
+    _agronomy_consistency: "agronomy",
+}
+_NEEDS_PERIOD = {_sales_consistency, _production_consistency, _agronomy_consistency}
+
+
+def reconciliation(session: Session, principal: Principal, f: Filters) -> Reconciliation:
+    now = datetime.now(UTC)
+    checks: list[CheckResult] = []
+    for fn in _CHECKS:
+        if not can_see(principal, _CHECK_SECTION[fn]):
+            continue
+        checks.append(fn(session, f, now) if fn in _NEEDS_PERIOD else fn(session))
+    omitted = [t for k, (t, _p, _r) in SECTIONS.items() if not can_see(principal, k)]
+    return Reconciliation(
+        as_of=now,
+        from_date=f.from_date,
+        to_date=f.to_date,
+        facility_id=f.facility_id,
+        checks=checks,
+        omitted_sections=omitted,
+        status_note=CHECKS_NOTE,
     )

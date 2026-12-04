@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DRILL_DOWN, PRESET_DAYS, defaultPeriod, filenameFrom, periodProblem, periodQuery } from "@/lib/reports";
+import { type Check, DRILL_DOWN, PRESET_DAYS, checksHeadline, defaultPeriod, filenameFrom, periodProblem, periodQuery } from "@/lib/reports";
 
 describe("reports helpers", () => {
   it("defaults to the last 30 days ending today", () => {
@@ -24,5 +24,15 @@ describe("reports helpers", () => {
   it("offers short presets and drill-down links for every dashboard section", () => {
     expect(defaultPeriod(new Date(2026, 11, 4), PRESET_DAYS[0])).toEqual({ from: "2026-11-27", to: "2026-12-04" });
     for (const key of ["sales", "stock", "dispatch", "production", "agronomy"]) expect(DRILL_DOWN[key]?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("checksHeadline", () => {
+  const check = (status: Check["status"]): Check => ({ key: "k", title: "t", compares: "c", section: "sales", status, exception_count: status === "ok" ? 0 : 2, examples: [] });
+  it("says plainly when nothing applies, everything passed, or some need attention", () => {
+    expect(checksHeadline([])).toBe("No checks apply to your access.");
+    expect(checksHeadline([check("ok"), check("ok")])).toBe("All 2 checks passed.");
+    expect(checksHeadline([check("ok")])).toBe("All 1 check passed.");
+    expect(checksHeadline([check("ok"), check("attention")])).toBe("1 of 2 checks need attention.");
   });
 });

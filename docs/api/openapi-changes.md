@@ -339,6 +339,7 @@ Farms, cases and recommendations with a review gate (spec-review 4.9, S4, D14 de
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
+| GET | `/intelligence/reconciliation` | `command_centre.view`; each check also needs its module's view permission company-wide | Read-only integrity checks `{as_of, from_date, to_date, facility_id?, checks[{key, title, compares, section, status, exception_count, examples[<=20]}], omitted_sections[], status_note}`. Record numbers only. Not a Tally reconciliation. |
 | GET | `/reports` | `reports.view` | Reports the person may export. |
 | GET | `/reports/{report}/export.csv` | `reports.view` and the section's module view permission, company-wide | CSV (UTF-8 with BOM), at most 5,000 rows (`X-Export-Truncated`), formula-safe cells, one audit entry per export. Reports: `sales-orders`, `stock`, `expiring-batches`, `claims`, `logistics-issues`, `production`, `qc-tests`, `agronomy-review`. |
 

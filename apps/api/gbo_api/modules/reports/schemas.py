@@ -52,3 +52,23 @@ class ReportInfo(BaseModel):
     title: str
     description: str
     filters: list[str]
+
+
+class CheckResult(BaseModel):
+    key: str
+    title: str
+    compares: str
+    section: str
+    status: str  # "ok" or "attention"
+    exception_count: int
+    examples: list[str]  # record numbers only, at most 20
+
+
+class Reconciliation(BaseModel):
+    as_of: datetime
+    from_date: date
+    to_date: date
+    facility_id: uuid.UUID | None = None
+    checks: list[CheckResult]
+    omitted_sections: list[str]
+    status_note: str

@@ -283,3 +283,71 @@ def test_expiring_batches_and_qc_exports(
     # Sales managers hold no manufacturing access: the QC export is refused.
     assert client.get(f"{API}/reports/qc-tests/export.csv", headers=SALESMGR).status_code == 403
     assert len(seed.audit_rows(schema_name="reports", table_name="exports")) == 2
+
+
+def checks(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {c["key"]: c for c in data["checks"]}
+
+
+def test_reconciliation_clean_data_is_ok(client: TestClient, world: dict[str, Any]) -> None:
+    data = ok(client.get(f"{API}/intelligence/reconciliation", headers=EXEC)).json()
+    assert "not a Tally reconciliation" in data["status_note"] and data["as_of"]
+    found = checks(data)
+    assert len(found) == 8
+    assert all(c["status"] == "ok" and c["exception_count"] == 0 for c in found.values())
+    assert all(c["examples"] == [] and c["compares"] for c in found.values())
+
+
+def test_reconciliation_consistency_holds_with_data(
+    client: TestClient, world: dict[str, Any], seed: Seeder
+) -> None:
+    add_order(seed, world["org"], "confirmed", "100.00")
+    add_order(seed, world["org"], "draft", "5.00")
+    found = checks(ok(client.get(f"{API}/intelligence/reconciliation", headers=EXEC)).json())
+    assert found["sales_dashboard_vs_export"]["status"] == "ok"
+    assert "(2) against the rows" in found["sales_dashboard_vs_export"]["compares"]
+
+
+def test_reconciliation_flags_stock_and_production_problems(
+    client: TestClient, world: dict[str, Any], seed: Seeder
+) -> None:
+    with seed.engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO inventory.facilities (facility_code, facility_name, facility_type) "
+            "VALUES ('TEST-WH', 'Test warehouse', 'warehouse');"
+            "INSERT INTO products.products (sku, product_name, base_uom) "
+            "VALUES ('TEST-SKU', 'Test product', 'kg');"
+            "INSERT INTO products.product_variants (product_id, sku, variant_name) "
+            "SELECT id, 'TEST-SKU-1', 'Test pack' FROM products.products;"
+            "INSERT INTO inventory.batches (product_id, batch_number, quality_status) "
+            "SELECT id, 'TEST-REL', 'released' FROM products.products;"
+            "INSERT INTO inventory.stock_movements (facility_id, product_id, product_variant_id, "
+            "batch_id, movement_type, quantity, direction) SELECT f.id, v.product_id, v.id, b.id, "
+            "'issue', 3, 'out' FROM inventory.facilities f, products.product_variants v, "
+            "inventory.batches b;"
+            "INSERT INTO manufacturing.boms (product_id, output_variant_id, version, output_qty, "
+            "output_uom) SELECT v.product_id, v.id, 'T1', 1, 'kg' FROM products.product_variants v;"
+            "INSERT INTO manufacturing.production_orders (production_number, facility_id, bom_id, "
+            "output_product_id, output_variant_id, output_batch_id, planned_qty, status) "
+            "SELECT 'TEST-PO-1', f.id, m.id, m.product_id, m.output_variant_id, b.id, 1, 'released' "
+            "FROM inventory.facilities f, manufacturing.boms m, inventory.batches b;"
+            "INSERT INTO manufacturing.production_orders (production_number, facility_id, bom_id, "
+            "output_product_id, output_variant_id, planned_qty, status) "
+            "SELECT 'TEST-PO-2', f.id, m.id, m.product_id, m.output_variant_id, 1, 'completed' "
+            "FROM inventory.facilities f, manufacturing.boms m;"
+        )
+    found = checks(ok(client.get(f"{API}/intelligence/reconciliation", headers=EXEC)).json())
+    assert found["negative_stock"]["examples"] == ["TEST-WH / TEST-SKU-1 / TEST-REL"]
+    assert found["completed_without_batch"]["examples"] == ["TEST-PO-2"]
+    assert found["released_without_qc"]["examples"] == ["TEST-REL"]
+    assert found["production_dashboard_vs_export"]["status"] == "ok"
+    assert found["delivered_without_items"]["status"] == "ok"
+
+
+def test_reconciliation_follows_module_access(client: TestClient, world: dict[str, Any]) -> None:
+    data = ok(client.get(f"{API}/intelligence/reconciliation", headers=SALESMGR)).json()
+    assert {"production", "agronomy"}.isdisjoint({c["section"] for c in data["checks"]})
+    assert any(c["section"] == "sales" for c in data["checks"])
+    assert "Production and QC" in data["omitted_sections"]
+    # No command-centre permission, no checks.
+    assert client.get(f"{API}/intelligence/reconciliation", headers=SALES).status_code == 403

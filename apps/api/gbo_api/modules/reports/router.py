@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from gbo_api.modules.identity.dependencies import require_permission
 from gbo_api.modules.identity.principal import Principal
 from gbo_api.modules.reports import service as svc
-from gbo_api.modules.reports.schemas import Dashboard, ReportInfo
+from gbo_api.modules.reports.schemas import Dashboard, Reconciliation, ReportInfo
 from gbo_api.shared.database import DbSession
 
 router = APIRouter()
@@ -39,6 +39,22 @@ def get_dashboard(
     facility_id: Facility = None,
 ) -> Dashboard:
     return svc.dashboard(session, principal, svc.make_filters(from_date, to_date, facility_id))
+
+
+@router.get(
+    "/intelligence/reconciliation",
+    tags=TAG,
+    response_model=Reconciliation,
+    summary="Read-only integrity checks on operational data (not a Tally reconciliation)",
+)
+def get_reconciliation(
+    session: DbSession,
+    principal: View,
+    from_date: FromDate = None,
+    to_date: ToDate = None,
+    facility_id: Facility = None,
+) -> Reconciliation:
+    return svc.reconciliation(session, principal, svc.make_filters(from_date, to_date, facility_id))
 
 
 @router.get(

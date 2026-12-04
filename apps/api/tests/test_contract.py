@@ -118,6 +118,7 @@ PROPOSED_ADDITIONS = {
     ("post", "/agronomy/recommendations/{}/reject"),
     ("post", "/agronomy/recommendations/{}/outcome"),
     # Phase 7
+    ("get", "/intelligence/reconciliation"),
     ("get", "/reports"),
     ("get", "/reports/{}/export.csv"),
     # Phase 5
