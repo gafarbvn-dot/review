@@ -1,14 +1,14 @@
 // Cloudflare Workers deployment of the GBO-IP web app (via @opennextjs/cloudflare).
 // Build: npm run cf:build   Deploy: npm run cf:deploy   Local Workers preview: npm run cf:preview
 //
-// Runtime settings (Cloudflare dashboard > Workers > gbo-ip > Settings > Variables and Secrets):
+// Runtime settings (Cloudflare dashboard > Workers > review1 > Settings > Variables and Secrets):
 //   GBO_API_INTERNAL_URL  (variable) the API origin, e.g. https://gbo-ip-api.onrender.com
 //   GBO_PROXY_SECRET      (secret)   must equal the API's GBO_PROXY_SECRET
 // Build-time setting (Workers Builds > Build variables):
 //   NEXT_PUBLIC_GBO_AUTH_MODE  dev | oidc (baked into the browser bundle)
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gbo-ip",
+  "name": "review1",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
