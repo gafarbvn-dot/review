@@ -24,7 +24,8 @@ OPEN_PATHS = frozenset({"/api/v1/health"})
 class ProxySecretMiddleware:
     def __init__(self, app: ASGIApp, secret: str) -> None:
         self.app = app
-        self.secret = secret.encode()
+        # Dashboards can keep a pasted trailing newline or space; header values never have one.
+        self.secret = secret.strip().encode()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("path") in OPEN_PATHS:

@@ -44,6 +44,14 @@ def test_correct_secret_passes_through(guarded: TestClient) -> None:
     assert response.status_code == 200
 
 
+def test_whitespace_around_configured_secret_is_ignored(settings: Settings) -> None:
+    app = create_app(settings.model_copy(update={"proxy_secret": SecretStr(f" {SECRET}\n")}))
+    with TestClient(app) as test_client:
+        response = test_client.get("/api/v1/ready", headers={PROXY_SECRET_HEADER: SECRET})
+    app.state.engine.dispose()
+    assert response.status_code == 200
+
+
 def test_unset_secret_changes_nothing(client: TestClient) -> None:
     assert client.get("/api/v1/ready").status_code == 200
 
