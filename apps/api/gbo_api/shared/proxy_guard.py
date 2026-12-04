@@ -9,6 +9,7 @@ stays open so the hosting platform can probe it.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 
@@ -19,6 +20,12 @@ from gbo_api.shared.errors import error_body
 PROXY_SECRET_HEADER = "X-GBO-Proxy-Secret"  # noqa: S105 - a header name, not a secret
 _HEADER_KEY = PROXY_SECRET_HEADER.lower().encode()
 OPEN_PATHS = frozenset({"/api/v1/health"})
+
+
+def secret_fingerprint(secret: str) -> str:
+    """Length and short hash, safe to log, for checking two settings hold the same secret."""
+    value = secret.strip()
+    return f"length {len(value)}, sha256 {hashlib.sha256(value.encode()).hexdigest()[:8]}"
 
 
 class ProxySecretMiddleware:

@@ -6,7 +6,7 @@ from pydantic import SecretStr
 
 from gbo_api.config import InsecureConfigurationError, Settings
 from gbo_api.main import create_app
-from gbo_api.shared.proxy_guard import PROXY_SECRET_HEADER
+from gbo_api.shared.proxy_guard import PROXY_SECRET_HEADER, secret_fingerprint
 
 SECRET = "s" * 40
 
@@ -50,6 +50,12 @@ def test_whitespace_around_configured_secret_is_ignored(settings: Settings) -> N
         response = test_client.get("/api/v1/ready", headers={PROXY_SECRET_HEADER: SECRET})
     app.state.engine.dispose()
     assert response.status_code == 200
+
+
+def test_fingerprint_ignores_whitespace_and_hides_the_secret() -> None:
+    fingerprint = secret_fingerprint(f" {SECRET}\n")
+    assert fingerprint == secret_fingerprint(SECRET)
+    assert fingerprint.startswith("length 40, sha256 ") and SECRET not in fingerprint
 
 
 def test_unset_secret_changes_nothing(client: TestClient) -> None:
