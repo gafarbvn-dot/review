@@ -49,7 +49,7 @@ Period filters (`from_date`, `to_date`, inclusive) default to the last 30 days. 
 
 ## CSV export
 
-`GET /api/v1/reports/{report}/export.csv` with the same filters. Reports: `sales-orders`, `stock`, `claims`, `production`, `agronomy-review`.
+`GET /api/v1/reports/{report}/export.csv` with the same filters. Reports: `sales-orders`, `stock`, `claims`, `production`, `agronomy-review`, and (second slice) `expiring-batches`, `logistics-issues`, `qc-tests`.
 
 - UTF-8 with a byte-order mark so spreadsheet programs open it correctly. A first line records the report name, filters and the as-of time.
 - At most **5,000 rows**. If more match, the file ends with a truncation line and the response header `X-Export-Truncated: true`. Larger extracts need a decision on background jobs.
@@ -63,3 +63,14 @@ Which figures does management actually watch, and are these definitions right (e
 ## Plan followed
 
 1. This ADR. 2. `gbo_api/modules/reports` (service, schemas, router) plus tests for access, figures, CSV safety and audit. 3. Web: Command Centre page and Reports page with export buttons. 4. Checks, then a browser walkthrough with fictional data including a 375px width. 5. CHANGELOG, role matrix, OpenAPI changes, README status.
+
+## Second slice (4 December 2026)
+
+Still read-only, no migration, no new permission, and nothing that sends or reaches outside the system.
+
+- **Three more reports**, each tied to a dashboard figure so the number can be traced to rows: `expiring-batches` (stock section; batches with stock on hand expiring within 90 days or already past; optional facility), `logistics-issues` (dispatch section; issues reported in the period with shipment, severity, status and age; no description text, which is free text), `qc-tests` (production section; tests recorded in the period with specification, result and outcome). Same access rule as before: `reports.view` plus the section's module view permission company-wide; same cap, formula-safe cells and audit entry. `GET /reports` lists only the ones the person may export.
+- **Drill-down on the dashboard.** Each section card has links to the module pages behind it and a "Download CSV" button for its report with the period and facility in use. A link is shown only if the person holds that page's permission; the pages apply their own scope.
+- **Facility filter and period presets** (7, 30, 90 days) on the dashboard and reports pages. The facility list is the existing `GET /facilities`; if a person may not list facilities, the filter is left out.
+- **Export history needs no new endpoint.** Exports are audit rows (entity `reports.exports`), already searchable at `GET /admin/audit-events` with `audit.read`. The Reports page links to the audit log for people who hold it.
+
+Left out on purpose: April to March fiscal-year presets (GBO has not said whether to follow them; question above), per-facility figures for facility-scoped managers, saved filters, scheduled or emailed reports, background jobs for large extracts, marketing and export-management features, AI features.

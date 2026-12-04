@@ -26,7 +26,7 @@ export type Dashboard = {
 };
 export type ReportInfo = { key: string; title: string; description: string; filters: string[] };
 
-export type Period = { from: string; to: string };
+export type Period = { from: string; to: string; facility?: string };
 
 function isoDate(date: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -47,8 +47,30 @@ export function periodProblem(period: Period): string | null {
 }
 
 export function periodQuery(period: Period): Record<string, string> {
-  return { from_date: period.from, to_date: period.to };
+  const query: Record<string, string> = { from_date: period.from, to_date: period.to };
+  if (period.facility) query.facility_id = period.facility;
+  return query;
 }
+
+export const PRESET_DAYS = [7, 30, 90] as const;
+
+/** Where a person can look at the records behind a section (each page checks its own access). */
+export const DRILL_DOWN: Record<string, { label: string; href: string; permission: string }[]> = {
+  sales: [{ label: "Orders", href: "/sales/orders", permission: "sales.orders.read" }],
+  stock: [
+    { label: "Stock", href: "/inventory/stock", permission: "inventory.read" },
+    { label: "Batches", href: "/inventory/batches", permission: "inventory.read" },
+  ],
+  dispatch: [
+    { label: "Shipments", href: "/logistics/shipments", permission: "logistics.shipments.read" },
+    { label: "Claims", href: "/logistics/claims", permission: "logistics.shipments.read" },
+  ],
+  production: [
+    { label: "Production orders", href: "/manufacturing/orders", permission: "manufacturing.read" },
+    { label: "Batch quality", href: "/manufacturing/quality", permission: "manufacturing.read" },
+  ],
+  agronomy: [{ label: "Review queue", href: "/agronomy/review", permission: "agronomy.read" }],
+};
 
 export function filenameFrom(disposition: string | null, fallback: string): string {
   const match = disposition?.match(/filename="?([^";]+)"?/i);

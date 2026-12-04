@@ -577,6 +577,114 @@ def _agronomy_rows(session: Session, f: Filters) -> Rows:
     ]
 
 
+def _expiring_rows(session: Session, f: Filters) -> Rows:
+    today = datetime.now(BUSINESS_TZ).date()
+    cutoff = today + timedelta(days=EXPIRY_DAYS)
+    where = [StockMovement.facility_id == f.facility_id] if f.facility_id else []
+    facilities = {x.id: x.facility_code for x in session.scalars(select(Facility))}
+    variants = {x.id: x.sku for x in session.scalars(select(ProductVariant))}
+    batches = {x.id: x for x in session.scalars(select(Batch).where(Batch.expiry_date <= cutoff))}
+    cols = [
+        "batch_number",
+        "sku",
+        "facility",
+        "expiry_date",
+        "days_to_expiry",
+        "quality_status",
+        "on_hand",
+    ]
+    found: list[tuple[date, list[object]]] = []
+    for b in stock.balances(session, where):
+        batch = batches.get(b.batch_id) if b.batch_id else None
+        if batch is None or batch.expiry_date is None or b.on_hand <= 0:
+            continue
+        found.append(
+            (
+                batch.expiry_date,
+                [
+                    batch.batch_number,
+                    variants.get(b.variant_id, ""),
+                    facilities.get(b.facility_id, ""),
+                    batch.expiry_date,
+                    (batch.expiry_date - today).days,
+                    batch.quality_status,
+                    f"{b.on_hand.normalize():f}",
+                ],
+            )
+        )
+    found.sort(key=lambda x: (x[0], str(x[1][0]), str(x[1][2])))
+    return cols, [row for _d, row in found[: EXPORT_ROW_LIMIT + 1]]
+
+
+def _issues_rows(session: Session, f: Filters) -> Rows:
+    now = datetime.now(UTC)
+    query = (
+        select(LogisticsIssue, Shipment.shipment_number, Shipment.status)
+        .join(Shipment, Shipment.id == LogisticsIssue.shipment_id)
+        .where(LogisticsIssue.reported_at >= f.start(), LogisticsIssue.reported_at < f.end())
+        .order_by(LogisticsIssue.reported_at, Shipment.shipment_number)
+        .limit(EXPORT_ROW_LIMIT + 1)
+    )
+    cols = [
+        "shipment_number",
+        "shipment_status",
+        "issue_type",
+        "severity",
+        "status",
+        "reported_at",
+        "age_days",
+    ]
+    return cols, [
+        [
+            number,
+            shipment_status,
+            i.issue_type,
+            i.severity,
+            i.status,
+            i.reported_at.isoformat(),
+            (now - i.reported_at).days,
+        ]
+        for i, number, shipment_status in session.execute(query)
+    ]
+
+
+def _qc_rows(session: Session, f: Filters) -> Rows:
+    query = (
+        select(QcTest, Batch.batch_number)
+        .join(Batch, Batch.id == QcTest.batch_id)
+        .where(QcTest.tested_at >= f.start(), QcTest.tested_at < f.end())
+        .order_by(QcTest.tested_at, Batch.batch_number, QcTest.parameter)
+        .limit(EXPORT_ROW_LIMIT + 1)
+    )
+    cols = [
+        "batch_number",
+        "parameter",
+        "unit",
+        "spec_min",
+        "spec_max",
+        "result_value",
+        "outcome",
+        "tested_at",
+    ]
+
+    def blank(v: object) -> object:
+        return "" if v is None else v
+
+    return cols, [
+        [
+            number,
+            t.parameter,
+            blank(t.unit),
+            blank(t.spec_min),
+            blank(t.spec_max),
+            blank(t.result_value),
+            t.outcome,
+            t.tested_at.isoformat(),
+        ]
+        for t, number in session.execute(query)
+    ]
+
+
 _REPORTS: dict[str, tuple[str, str, str, list[str], Callable[[Session, Filters], Rows]]] = {
     "sales-orders": (
         "sales",
@@ -592,6 +700,13 @@ _REPORTS: dict[str, tuple[str, str, str, list[str], Callable[[Session, Filters],
         ["facility_id"],
         _stock_rows,
     ),
+    "expiring-batches": (
+        "stock",
+        "Batches nearing expiry",
+        "Batches with stock on hand and an expiry date within 90 days or already past, as of now.",
+        ["facility_id"],
+        _expiring_rows,
+    ),
     "claims": (
         "dispatch",
         "Delivery claims",
@@ -599,12 +714,26 @@ _REPORTS: dict[str, tuple[str, str, str, list[str], Callable[[Session, Filters],
         ["from_date", "to_date"],
         _claims_rows,
     ),
+    "logistics-issues": (
+        "dispatch",
+        "Logistics issues",
+        "One row per issue reported in the period, with shipment, severity, status and age. No description text.",
+        ["from_date", "to_date"],
+        _issues_rows,
+    ),
     "production": (
         "production",
         "Production orders",
         "One row per production order created in the period.",
         ["from_date", "to_date", "facility_id"],
         _production_rows,
+    ),
+    "qc-tests": (
+        "production",
+        "QC test results",
+        "One row per QC test recorded in the period, with specification, result and outcome.",
+        ["from_date", "to_date"],
+        _qc_rows,
     ),
     "agronomy-review": (
         "agronomy",

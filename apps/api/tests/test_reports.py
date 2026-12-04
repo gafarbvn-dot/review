@@ -211,12 +211,75 @@ def test_csv_export_access(client: TestClient, world: dict[str, Any], seed: Seed
 
 def test_report_list_follows_access(client: TestClient, world: dict[str, Any]) -> None:
     mgr = ok(client.get(f"{API}/reports", headers=SALESMGR)).json()
-    assert {r["key"] for r in mgr} == {"sales-orders", "stock", "claims"}
-    assert len(ok(client.get(f"{API}/reports", headers=ADMIN)).json()) == 5
+    assert {r["key"] for r in mgr} == {
+        "sales-orders",
+        "stock",
+        "expiring-batches",
+        "claims",
+        "logistics-issues",
+    }
+    assert len(ok(client.get(f"{API}/reports", headers=ADMIN)).json()) == 8
     assert client.get(f"{API}/reports", headers=SALES).status_code == 403
 
 
 def test_other_exports_run_empty(client: TestClient, world: dict[str, Any]) -> None:
-    for report in ("stock", "claims", "production"):
+    for report in (
+        "stock",
+        "claims",
+        "production",
+        "expiring-batches",
+        "logistics-issues",
+        "qc-tests",
+    ):
         r = ok(client.get(f"{API}/reports/{report}/export.csv", headers=ADMIN))
         assert r.headers["x-export-rows"] == "0", report
+
+
+def test_expiring_batches_and_qc_exports(
+    client: TestClient, world: dict[str, Any], seed: Seeder
+) -> None:
+    with seed.engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO inventory.facilities (facility_code, facility_name, facility_type) "
+            "VALUES ('TEST-WH', 'Test warehouse', 'warehouse');"
+            "INSERT INTO products.products (sku, product_name, base_uom) "
+            "VALUES ('TEST-SKU', 'Test product', 'kg');"
+            "INSERT INTO products.product_variants (product_id, sku, variant_name) "
+            "SELECT id, 'TEST-SKU-1', 'Test pack' FROM products.products;"
+        )
+        for number, days in (("TEST-SOON", 30), ("TEST-LATER", 400), ("TEST-EMPTY", 10)):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO inventory.batches (product_id, batch_number, expiry_date) "
+                    "SELECT id, :n, CURRENT_DATE + :d FROM products.products"
+                ),
+                {"n": number, "d": days},
+            )
+        for number, qty in (("TEST-SOON", 5), ("TEST-LATER", 5), ("TEST-EMPTY", 0)):
+            if qty:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO inventory.stock_movements (facility_id, product_id, "
+                        "product_variant_id, batch_id, movement_type, quantity, direction) "
+                        "SELECT f.id, v.product_id, v.id, b.id, 'receipt', :q, 'in' "
+                        "FROM inventory.facilities f, products.product_variants v, "
+                        "inventory.batches b WHERE b.batch_number = :n"
+                    ),
+                    {"q": qty, "n": number},
+                )
+        conn.execute(
+            sa.text(
+                "INSERT INTO manufacturing.qc_tests (batch_id, parameter, result_text, outcome, tested_by) "
+                "SELECT b.id, '=pH', 'low', 'fail', e.id FROM inventory.batches b, core.employees e "
+                "WHERE b.batch_number = 'TEST-SOON' LIMIT 1"
+            )
+        )
+    text = ok(client.get(f"{API}/reports/expiring-batches/export.csv", headers=EXEC)).text
+    assert "TEST-SOON" in text
+    assert "TEST-LATER" not in text and "TEST-EMPTY" not in text
+    qc = ok(client.get(f"{API}/reports/qc-tests/export.csv", headers=EXEC))
+    assert qc.headers["x-export-rows"] == "1"
+    assert "TEST-SOON,'=pH" in qc.text  # a formula-looking parameter is neutralised
+    # Sales managers hold no manufacturing access: the QC export is refused.
+    assert client.get(f"{API}/reports/qc-tests/export.csv", headers=SALESMGR).status_code == 403
+    assert len(seed.audit_rows(schema_name="reports", table_name="exports")) == 2

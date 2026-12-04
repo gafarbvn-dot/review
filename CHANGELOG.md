@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: phase 7, second slice (more exports and drill-down)
+
+Read-only, no migration, no new permissions; still on draft definitions (ADR 0012, "Second slice").
+
+### Added
+- API: reports `expiring-batches`, `logistics-issues` and `qc-tests`, each backing a dashboard figure, with the same access rule, row cap, formula-safe cells and audit entry as the first five. `GET /reports` lists them by access.
+- Web: per-section "Open <module>" links and "Download CSV" on the Command Centre, a facility filter and 7/30/90-day presets, and a link from Reports to the audit log for people who may read it.
+
+### Not yet
+- Everything listed under the first slice's "Not yet", plus fiscal-year presets and facility-scoped manager views (waiting on GBO).
+
 ## Unreleased: phase 7, command centre, reports and CSV export
 
 Read-only dashboards and CSV reports over existing data, on draft KPI definitions that management has not signed off (ADR 0012). No migration and no new permissions.

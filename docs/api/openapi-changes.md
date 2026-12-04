@@ -340,7 +340,7 @@ Farms, cases and recommendations with a review gate (spec-review 4.9, S4, D14 de
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET | `/reports` | `reports.view` | Reports the person may export. |
-| GET | `/reports/{report}/export.csv` | `reports.view` and the section's module view permission, company-wide | CSV (UTF-8 with BOM), at most 5,000 rows (`X-Export-Truncated`), formula-safe cells, one audit entry per export. Reports: `sales-orders`, `stock`, `claims`, `production`, `agronomy-review`. |
+| GET | `/reports/{report}/export.csv` | `reports.view` and the section's module view permission, company-wide | CSV (UTF-8 with BOM), at most 5,000 rows (`X-Export-Truncated`), formula-safe cells, one audit entry per export. Reports: `sales-orders`, `stock`, `expiring-batches`, `claims`, `logistics-issues`, `production`, `qc-tests`, `agronomy-review`. |
 
 ## Not included yet
 
