@@ -124,6 +124,10 @@ class Settings(DeliverySettings):
     mfa_required_roles: str = "super_admin,finance"
     mfa_amr_values: str = "mfa,otp,hwk"
 
+    # Shared secret the web app's /api/v1 proxy sends in X-GBO-Proxy-Secret. When set,
+    # direct calls to the API (other than the liveness check) are refused.
+    proxy_secret: SecretStr | None = None
+
     idempotency_ttl_hours: int = 24
     log_level: str = "INFO"
     log_json: bool = True
@@ -142,6 +146,8 @@ class Settings(DeliverySettings):
 
     @model_validator(mode="after")
     def _validate_security(self) -> Settings:
+        if self.proxy_secret is not None and len(self.proxy_secret.get_secret_value()) < 32:
+            raise InsecureConfigurationError("GBO_PROXY_SECRET must be at least 32 characters.")
         if self.auth_mode is AuthMode.dev and self.is_protected_env:
             raise InsecureConfigurationError(
                 f"GBO_AUTH_MODE=dev is not allowed when GBO_ENV={self.env.value}. "

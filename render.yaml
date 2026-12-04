@@ -1,0 +1,29 @@
+# Render Blueprint: the GBO-IP API for the free TEST deployment (gbo-ip-test).
+# Development sign-in is used, so the API must only be reached through the web app:
+# GBO_PROXY_SECRET locks it, and the web app sits behind Cloudflare Access.
+# Values marked sync: false are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: gbo-ip-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: infra/docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: GBO_ENV
+        value: development
+      - key: GBO_AUTH_MODE
+        value: dev
+      - key: GBO_DATABASE_URL
+        sync: false
+      - key: GBO_PROXY_SECRET
+        sync: false
+      - key: GBO_SIGNING_KEY
+        sync: false
+      - key: GBO_PUBLIC_WEB_URL
+        sync: false

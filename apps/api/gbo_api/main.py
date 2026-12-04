@@ -27,6 +27,7 @@ from gbo_api.modules.tally.router import router as tally_router
 from gbo_api.shared.database import make_engine, make_sessionmaker
 from gbo_api.shared.errors import install_error_handlers
 from gbo_api.shared.observability import RequestContextMiddleware, configure_logging
+from gbo_api.shared.proxy_guard import ProxySecretMiddleware
 
 API_PREFIX = "/api/v1"
 logger = logging.getLogger("gbo.startup")
@@ -53,6 +54,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.migration_head = expected_migration_head(settings)
 
+    if settings.proxy_secret is not None:
+        # Added first so it runs inside RequestContextMiddleware: refusals still get
+        # a request ID and an access-log line.
+        app.add_middleware(ProxySecretMiddleware, secret=settings.proxy_secret.get_secret_value())
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
     for router in (

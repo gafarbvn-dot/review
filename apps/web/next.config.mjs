@@ -1,15 +1,12 @@
-// The browser calls same-origin /api/v1/*; Next proxies to the FastAPI service.
-// This avoids CORS and keeps the API hostname out of client code.
-const apiInternalUrl = process.env.GBO_API_INTERNAL_URL ?? "http://localhost:8000";
+// The browser calls same-origin /api/v1/*; the route handler in src/app/api/v1/[...path]
+// forwards to the FastAPI service (GBO_API_INTERNAL_URL, read at runtime) and adds the
+// shared proxy secret. This avoids CORS and keeps the API hostname out of client code.
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
-  async rewrites() {
-    return [{ source: "/api/v1/:path*", destination: `${apiInternalUrl}/api/v1/:path*` }];
-  },
   async headers() {
     return [
       {
